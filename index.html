@@ -73,7 +73,20 @@ label.f{display:block;font-size:14px;font-weight:600;margin-bottom:6px}
 .actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:6px}
 .err{color:var(--red);font-weight:600;margin-top:10px}
 @media(max-width:860px){.top .wrap{grid-template-columns:minmax(0,1fr)}.hero-board,.hero-board+p{display:none}}
-@media(max-width:520px){.row{grid-template-columns:minmax(0,1fr)}}
+input[type=date].inp{-webkit-appearance:none;appearance:none;display:block;min-width:0;max-width:100%;text-align:left}
+input[type=date]::-webkit-date-and-time-value{text-align:left;margin:0}
+input[type=date]::-webkit-calendar-picker-indicator{margin:0}
+select.inp{-webkit-appearance:none;appearance:none;padding-right:34px;background-image:linear-gradient(45deg,transparent 50%,currentColor 50%),linear-gradient(135deg,currentColor 50%,transparent 50%);background-position:calc(100% - 18px) 50%,calc(100% - 12px) 50%;background-size:6px 6px;background-repeat:no-repeat}
+@media(max-width:600px){
+ .top.band{padding-top:20px;padding-bottom:24px}.top h1{font-size:30px}.lede{font-size:15px;margin-top:8px}
+ .setup{padding:16px;border-radius:14px}
+ .row{gap:10px;margin-bottom:12px}.row.sites{grid-template-columns:minmax(0,1fr)}
+ .site{padding:10px 12px}.site .chk{margin-bottom:6px}
+ .inp{min-height:42px;padding:8px 10px;border-radius:9px}
+ .chips{gap:6px}.chip{min-height:38px;padding:0 12px;font-size:15px}
+ label.f{font-size:13px;margin-bottom:4px}.group{margin-bottom:12px}
+ .actions .btn{flex:1 1 100%;justify-content:center}
+}
 </style>
 <header class="band top">
  <div class="wrap">
@@ -83,7 +96,7 @@ label.f{display:block;font-size:14px;font-weight:600;margin-bottom:6px}
    <div class="hero-board" id="heroBoard"></div><p class="small" style="color:#cfe0d2;margin:8px 0 0;max-width:300px">How examples look: the green squares mark the engine's best move (here Qxf7, checkmate).</p>
   </div>
   <form class="setup" id="setup" autocomplete="on">
-   <div class="row">
+   <div class="row sites">
     <div class="site"><label class="chk"><input type="checkbox" id="useCC" checked> Chess.com</label>
      <input class="inp" id="userCC" placeholder="Chess.com username" aria-label="Chess.com username"></div>
     <div class="site"><label class="chk"><input type="checkbox" id="useLI"> Lichess</label>
@@ -103,14 +116,14 @@ label.f{display:block;font-size:14px;font-weight:600;margin-bottom:6px}
      <button type="button" class="chip" data-tc="daily">Daily</button></div>
    </div>
    <div class="row">
-    <div><label class="f" for="maxGames">Max games to analyse</label><input class="inp" type="number" id="maxGames" min="1" max="300" value="25"></div>
+    <div><label class="f" for="maxGames">Max games</label><input class="inp" type="number" id="maxGames" min="1" max="300" value="25"></div>
     <div><label class="f" for="depth">Engine depth</label><select class="inp" id="depth">
-     <option value="10">10: quick look</option><option value="12" selected>12: standard</option><option value="14">14: thorough</option><option value="16">16: deep (slow)</option></select></div>
+     <option value="10">10 · quick</option><option value="12" selected>12 · standard</option><option value="14">14 · thorough</option><option value="16">16 · deep (slow)</option></select></div>
    </div>
    <label class="chk" style="display:flex;gap:8px;align-items:center;margin-bottom:12px"><input type="checkbox" id="rated" checked> Rated games only</label>
    <div class="actions">
     <button class="btn pri" id="go" type="submit">Fetch and analyse</button>
-    <label class="btn" style="display:inline-flex;align-items:center;cursor:pointer">Or load a PGN file<input type="file" id="pgnFile" accept=".pgn,.txt" hidden></label>
+    <label class="btn" style="display:inline-flex;align-items:center;justify-content:center;cursor:pointer">Or load a PGN file<input type="file" id="pgnFile" accept=".pgn,.txt" hidden></label>
    </div>
    <div class="err" id="err" role="alert"></div>
    <p class="err" id="frameNote" hidden>It looks like this page is open inside a preview window, which blocks it from contacting Chess.com and Lichess. Download the file, then double-click it to open it in your browser.</p>
