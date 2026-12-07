@@ -1,0 +1,814 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Chess Insight: find the mistake patterns in your Chess.com and Lichess games.">
+<meta name="theme-color" content="#1f4a33">
+<title>Chess Insight</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a calm, exact coach's post-game notebook — direct about what to fix.
+   IDEA: a tournament scoresheet + analysis board: annotated moves (?!, ?, ??) marked in the margin.
+   PICTURE: real mini boards of your own worst moves, played move in red, best move in green.
+   COLOUR and TYPE: tournament-board green and white squares, blunder red accent; Archivo headings, Inter text.
+   LAYOUT: setup card on a green band, live progress board, then report: finding, figures, areas to fix, evidence. */
+:root{color-scheme:light dark;--bg:#f7f8f4;--card:#ffffff;--ink:#14211a;--mut:#5b6b60;--line:#dfe5dc;--green:#1f4a33;--green2:#2f6a49;--red:#c8371f;--amber:#b87a00;--soft:#eef2eb;--ok:#2f7d4f;--lsq:#eeeed2;--dsq:#769656}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0e1511;--card:#16211a;--ink:#e6ede6;--mut:#9db0a2;--line:#26342b;--green:#1b3a29;--green2:#5fae7e;--red:#ff6a4f;--amber:#f0b43c;--soft:#1c2a21;--ok:#62c48b}}
+:root[data-theme=dark]{--bg:#0e1511;--card:#16211a;--ink:#e6ede6;--mut:#9db0a2;--line:#26342b;--green:#1b3a29;--green2:#5fae7e;--red:#ff6a4f;--amber:#f0b43c;--soft:#1c2a21;--ok:#62c48b}
+@supports (color:light-dark(#000,#fff)){
+:root{color-scheme:light dark;
+ --bg:light-dark(#f7f8f4,#0e1511);--card:light-dark(#ffffff,#16211a);--ink:light-dark(#14211a,#e6ede6);--mut:light-dark(#5b6b60,#9db0a2);
+ --line:light-dark(#dfe5dc,#26342b);--green:light-dark(#1f4a33,#1b3a29);--green2:light-dark(#2f6a49,#5fae7e);
+ --lsq:#eeeed2;--dsq:#769656;--red:light-dark(#c8371f,#ff6a4f);--amber:light-dark(#b87a00,#f0b43c);--soft:light-dark(#eef2eb,#1c2a21);
+ --ok:light-dark(#2f7d4f,#62c48b)}
+}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Archivo,Inter,sans-serif;line-height:1.08;text-wrap:balance;margin:0}
+h2{font-size:clamp(24px,3vw,32px);font-weight:800}h3{font-size:19px;font-weight:700}
+.band{padding:clamp(24px,4vw,56px) max(5vw,16px)}.wrap{max-width:1240px;margin:0 auto}
+button,input,select{font:inherit;font-size:16px;color:inherit}
+:focus-visible{outline:3px solid var(--green2);outline-offset:2px}
+.btn{min-height:44px;padding:0 18px;border-radius:10px;border:1px solid var(--line);background:var(--card);cursor:pointer;font-weight:600}
+.btn.pri{background:var(--red);border-color:var(--red);color:#fff}.btn:disabled{opacity:.5;cursor:default}
+.mut{color:var(--mut)}.small{font-size:14px}
+.scroll{overflow-x:auto}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+<script>
+// Safety net: show any problem on the page instead of failing silently
+(function(){
+  function show(msg){var e=document.getElementById('err');if(e){e.textContent=msg;}else{document.addEventListener('DOMContentLoaded',function(){show(msg)});}}
+  window.__cmfShow=show;
+  window.addEventListener('error',function(ev){show('Something went wrong: '+(ev.message||'script error')+'. Try reloading the page.');});
+  window.addEventListener('unhandledrejection',function(ev){show('Something went wrong: '+((ev.reason&&ev.reason.message)||ev.reason)+'.');});
+  document.addEventListener('submit',function(ev){ev.preventDefault();if(!window.__cmfReady)show('The app is still loading (or could not load). Check your internet connection, then reload the page.');},true);
+  setTimeout(function(){if(!window.__cmfReady)show('The app could not load its chess library from the internet (cdn.jsdelivr.net). Check your connection, or try opening the file in Chrome or Edge.');},12000);
+  if(window.top!==window.self) document.addEventListener('DOMContentLoaded',function(){var n=document.getElementById('frameNote');if(n)n.hidden=false;});
+})();
+</script>
+</head>
+<body>
+
+<style>
+.top{background:var(--green);color:#f2f6f0}
+.top .wrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);gap:clamp(20px,4vw,56px);align-items:start}
+.top h1{font-size:clamp(34px,5vw,52px);font-weight:800}
+.lede{font-size:17px;color:#cfe0d2;max-width:34em;margin:14px 0 0}
+.hero-board{margin-top:24px;max-width:300px}
+.setup{background:var(--card);color:var(--ink);border-radius:16px;padding:clamp(18px,2.4vw,28px);box-shadow:0 18px 40px rgb(0 0 0/.25)}
+.row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-bottom:16px}
+label.f{display:block;font-size:14px;font-weight:600;margin-bottom:6px}
+.inp{width:100%;min-height:44px;border:1px solid var(--line);border-radius:10px;background:var(--bg);padding:8px 12px}
+.site{border:1px solid var(--line);border-radius:12px;padding:12px}
+.site .chk{display:flex;gap:8px;align-items:center;font-weight:600;margin-bottom:8px;min-height:28px}
+.chk input{width:20px;height:20px;accent-color:var(--green2)}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{min-height:40px;padding:0 14px;border-radius:999px;border:1px solid var(--line);background:var(--bg);cursor:pointer;font-weight:500}
+.chip[aria-pressed=true]{background:var(--green);border-color:var(--green);color:#fff}
+.group{margin-bottom:16px}
+.actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:6px}
+.err{color:var(--red);font-weight:600;margin-top:10px}
+@media(max-width:860px){.top .wrap{grid-template-columns:minmax(0,1fr)}.hero-board,.hero-board+p{display:none}}
+@media(max-width:520px){.row{grid-template-columns:minmax(0,1fr)}}
+</style>
+<header class="band top">
+ <div class="wrap">
+  <div>
+   <h1>Chess Insight</h1>
+   <p class="lede">Pulls your Chess.com and Lichess games, checks every move with the Stockfish engine, and groups your mistakes into the patterns that cost you the most.</p>
+   <div class="hero-board" id="heroBoard"></div><p class="small" style="color:#cfe0d2;margin:8px 0 0;max-width:300px">How examples look: the green squares mark the engine's best move (here Qxf7, checkmate).</p>
+  </div>
+  <form class="setup" id="setup" autocomplete="on">
+   <div class="row">
+    <div class="site"><label class="chk"><input type="checkbox" id="useCC" checked> Chess.com</label>
+     <input class="inp" id="userCC" placeholder="Chess.com username" aria-label="Chess.com username"></div>
+    <div class="site"><label class="chk"><input type="checkbox" id="useLI"> Lichess</label>
+     <input class="inp" id="userLI" placeholder="Lichess username" aria-label="Lichess username"></div>
+   </div>
+   <div class="group"><label class="f">Period</label>
+    <div class="chips" id="presets">
+     <button type="button" class="chip" data-days="7">Last 7 days</button><button type="button" class="chip" data-days="30" aria-pressed="true">Last 30 days</button>
+     <button type="button" class="chip" data-days="90">3 months</button><button type="button" class="chip" data-days="365">1 year</button></div>
+    <div class="row" style="margin:10px 0 0"><div><label class="f" for="from">From</label><input class="inp" type="date" id="from"></div>
+     <div><label class="f" for="to">To</label><input class="inp" type="date" id="to"></div></div>
+   </div>
+   <div class="group"><label class="f">Time controls</label>
+    <div class="chips" id="tcs">
+     <button type="button" class="chip" data-tc="bullet">Bullet</button><button type="button" class="chip" data-tc="blitz" aria-pressed="true">Blitz</button>
+     <button type="button" class="chip" data-tc="rapid" aria-pressed="true">Rapid</button><button type="button" class="chip" data-tc="classical">Classical</button>
+     <button type="button" class="chip" data-tc="daily">Daily</button></div>
+   </div>
+   <div class="row">
+    <div><label class="f" for="maxGames">Max games to analyse</label><input class="inp" type="number" id="maxGames" min="1" max="300" value="25"></div>
+    <div><label class="f" for="depth">Engine depth</label><select class="inp" id="depth">
+     <option value="10">10: quick look</option><option value="12" selected>12: standard</option><option value="14">14: thorough</option><option value="16">16: deep (slow)</option></select></div>
+   </div>
+   <label class="chk" style="display:flex;gap:8px;align-items:center;margin-bottom:12px"><input type="checkbox" id="rated" checked> Rated games only</label>
+   <div class="actions">
+    <button class="btn pri" id="go" type="submit">Fetch and analyse</button>
+    <label class="btn" style="display:inline-flex;align-items:center;cursor:pointer">Or load a PGN file<input type="file" id="pgnFile" accept=".pgn,.txt" hidden></label>
+   </div>
+   <div class="err" id="err" role="alert"></div>
+   <p class="err" id="frameNote" hidden>It looks like this page is open inside a preview window, which blocks it from contacting Chess.com and Lichess. Download the file, then double-click it to open it in your browser.</p>
+  </form>
+ </div>
+</header>
+
+<style>
+.prog .wrap{display:grid;grid-template-columns:minmax(0,1fr) 260px;gap:28px;align-items:center}
+.bar{height:12px;border-radius:99px;background:var(--soft);overflow:hidden;margin:14px 0 8px}
+.bar i{display:block;height:100%;width:0;background:var(--green2);transition:width .3s}
+.livebox{justify-self:end;width:100%;max-width:260px}
+@media(max-width:700px){.prog .wrap{grid-template-columns:minmax(0,1fr)}.livebox{justify-self:start;max-width:220px}}
+</style>
+<section class="band prog" id="prog" hidden>
+ <div class="wrap">
+  <div>
+   <h2 id="progTitle">Getting ready…</h2>
+   <div class="bar"><i id="barFill"></i></div>
+   <p class="mut small" id="progText"></p>
+   <button class="btn" id="stop" type="button">Stop and show results so far</button>
+  </div>
+  <div class="livebox"><div id="liveBoard"></div><p class="mut small" id="liveCap" style="margin:6px 0 0"></p></div>
+ </div>
+</section>
+
+<style>
+.board{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));grid-template-rows:repeat(8,minmax(0,1fr));aspect-ratio:1/1;width:100%;border-radius:6px;overflow:hidden;box-shadow:0 2px 0 rgb(0 0 0/.15);container-type:inline-size}
+.board div{display:flex;align-items:center;justify-content:center;aspect-ratio:1/1;min-height:0;overflow:hidden;font-size:var(--pf,26px);font-size:9.5cqw;line-height:1;position:relative;user-select:none}
+.board span{display:block;line-height:1;transform:translateY(-3%)}
+.board .l{background:var(--lsq)}.board .d{background:var(--dsq)}
+.board .pl{box-shadow:inset 0 0 0 999px rgb(220 50 30/.42)}.board .bs{box-shadow:inset 0 0 0 999px rgb(40 170 90/.45)}
+.board .pw{color:#fff;text-shadow:0 0 1px #000,0 0 1px #000,0 1px 1px #000}.board .pb{color:#111;text-shadow:0 0 1px #fff8}
+</style>
+
+<style>
+.rep h2.find{font-size:clamp(28px,4vw,44px);max-width:22em}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:24px 0 8px}
+.kpi{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px}
+.kpi b{display:block;font:800 clamp(24px,3vw,34px)/1.1 Archivo,sans-serif;white-space:nowrap}
+.kpi span{font-size:14px;color:var(--mut)}
+.ins{display:grid;gap:14px;margin-top:20px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:clamp(16px,2vw,24px)}
+.card .tag{font-size:13px;font-weight:600;color:var(--mut)}
+.card p{margin:8px 0 0}.tip{background:var(--soft);border-radius:10px;padding:10px 14px}
+.ex{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:16px;margin-top:14px}
+.ex figure{margin:0}.ex figcaption{font-size:14px;margin-top:8px}
+.sev-blunder{color:var(--red);font-weight:700}.sev-mistake{color:var(--amber);font-weight:700}.sev-inaccuracy{color:var(--mut);font-weight:600}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:20px}
+@media(max-width:860px){.grid2{grid-template-columns:minmax(0,1fr)}}
+.hb{display:grid;grid-template-columns:minmax(0,11em) minmax(0,1fr) 3.4em;gap:10px;align-items:center;margin:8px 0;font-size:15px}
+.hb .tr{height:14px;background:var(--soft);border-radius:99px;overflow:hidden}.hb .tr i{display:block;height:100%;background:var(--green2);border-radius:99px}
+.hb .tr i.r{background:var(--red)}.hb b{text-align:right;font-variant-numeric:tabular-nums}
+@media(max-width:520px){.hb{grid-template-columns:minmax(0,1fr) 3em}.hb .tr{grid-column:1/-1;order:3}}
+table{width:100%;border-collapse:collapse;font-size:15px}th,td{padding:9px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{font-size:13px;color:var(--mut);font-weight:600}td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+a{color:var(--green2);font-weight:600}
+.res-win{color:var(--ok);font-weight:700}.res-loss{color:var(--red);font-weight:700}.res-draw{color:var(--mut);font-weight:700}
+.toolbar{display:flex;gap:10px;flex-wrap:wrap;margin-top:18px}
+details summary{cursor:pointer;font-weight:600;color:var(--green2);min-height:44px;display:flex;align-items:center}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;color:var(--mut)}.stack td:empty{display:none}}
+</style>
+<section class="band rep" id="report">
+ <div class="wrap" id="repBody">
+  <h2>Your report will appear here</h2>
+  <p class="mut" style="max-width:40em">Enter your username, pick a period and time controls, then press <b>Fetch and analyse</b>. Results fill in game by game while the engine works, so you can read the first findings straight away. Each game takes roughly 10–40 seconds at standard depth, depending on your computer. Games you have already analysed are remembered on this computer and load instantly next time.</p>
+ </div>
+</section>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+
+<script type="module">
+import { Chess } from 'https://cdn.jsdelivr.net/npm/chess.js@1.0.0/dist/esm/chess.js';
+// ---- Analysis core: pure logic, needs chess.js 1.0.0's Chess class ----
+function makeCore(Chess) {
+  const VAL = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
+  const PNAME = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen', k: 'king' };
+  const winPct = cp => 50 + 50 * (2 / (1 + Math.exp(-0.00368208 * cp)) - 1);
+  // engine score (side to move) -> centipawns, mates mapped to +/-10000
+  const cpOf = s => s.mate != null ? (s.mate > 0 ? 10000 - s.mate * 10 : -10000 - s.mate * 10)
+    : Math.max(-3000, Math.min(3000, s.cp));
+  const moveAcc = loss => Math.max(0, Math.min(100, 103.1668 * Math.exp(-0.04354 * loss) - 3.1669));
+
+  const THEMES = {
+    hungMoved:   { name: 'Hanging the piece you just moved', kind: 'tactical',
+      tip: 'Before letting go of a piece, check its new square: can it be captured, and is it defended enough times? Make a quick "blunder check" a habit on every move.' },
+    hungOther:   { name: 'Leaving other pieces undefended', kind: 'tactical',
+      tip: 'When a piece moves, look at what it was protecting. Loose pieces drop off: keep track of every piece that loses its defender.' },
+    fellFork:    { name: 'Walking into forks and double attacks', kind: 'tactical',
+      tip: 'After each candidate move, scan your opponent\'s checks, captures and knight jumps. Pieces on the same diagonal, file or knight-distance are fork targets. Drill "fork" and "double attack" puzzles.' },
+    missedThreat:{ name: 'Missing the opponent\'s threats', kind: 'tactical',
+      tip: 'After every opponent move, ask "what does this move want?" before thinking about your own plan. Practise "defensive move" puzzles.' },
+    allowedMate: { name: 'Allowing mating attacks', kind: 'tactical',
+      tip: 'Watch your king\'s shelter: weak back rank, missing pawn cover, enemy pieces aimed at your king. Make luft and keep defenders nearby when the position opens.' },
+    missedMate:  { name: 'Missing forced mates', kind: 'tactical',
+      tip: 'Always look at checks first when the enemy king is exposed. Mate-in-2 and mate-in-3 puzzle sets build this pattern recognition fast.' },
+    missedFork:  { name: 'Missing your own forks', kind: 'tactical',
+      tip: 'Look for squares where one piece attacks two targets (king, queen, rooks, loose pieces). Knight forks are the most common. Drill "fork" puzzles.' },
+    missedMaterial:{ name: 'Missing free material', kind: 'tactical',
+      tip: 'Use the Checks, Captures, Threats (CCT) routine every move. Your opponent\'s mistakes only count if you notice them.' },
+    missedTactic:{ name: 'Missing winning tactics', kind: 'tactical',
+      tip: 'Positions where you had a winning combination but played something else. Daily mixed tactics puzzles (10–15 min) are the most direct fix.' },
+    openingPos:  { name: 'Opening inaccuracies', kind: 'positional',
+      tip: 'Learn the main ideas and first 8–10 moves of the openings you play most. Focus on development, centre control and castling before going for attacks.' },
+    middlePos:   { name: 'Positional and planning errors', kind: 'positional',
+      tip: 'These lose value without dropping material: bad trades, passive pieces, pawn weaknesses. Before each move, find your worst-placed piece and the opponent\'s weaknesses.' },
+    endgamePos:  { name: 'Endgame technique', kind: 'positional',
+      tip: 'Activate your king, push passed pawns, and put rooks behind passers. Learn the basic rook and king-and-pawn endgames (Lucena, Philidor, opposition).' },
+  };
+
+  function matDiff(c, color) {
+    let d = 0;
+    for (const row of c.board()) for (const p of row) if (p) d += (p.color === color ? 1 : -1) * VAL[p.type];
+    return d;
+  }
+  function phaseOf(fen) {
+    const c = new Chess(fen);
+    let np = 0, queens = 0;
+    for (const row of c.board()) for (const p of row) if (p && p.type !== 'p' && p.type !== 'k') { np += VAL[p.type]; if (p.type === 'q') queens++; }
+    const full = c.moveNumber();
+    if (np <= 16 || (queens === 0 && np <= 26)) return 'endgame';
+    return full <= 12 ? 'opening' : 'middlegame';
+  }
+  const uciObj = u => ({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] });
+  function playLine(fen, pv, n) {
+    const c = new Chess(fen), moves = [];
+    for (let k = 0; k < Math.min(n, (pv || []).length); k++) {
+      try { moves.push(c.move(uciObj(pv[k]))); } catch (e) { break; }
+    }
+    return { c, moves };
+  }
+  // does verbose move m create a double attack?
+  function isFork(m) {
+    if (!m) return false;
+    const c = new Chess(m.after), me = m.color, opp = me === 'w' ? 'b' : 'w';
+    const myVal = m.piece === 'k' ? 100 : VAL[m.piece];
+    let n = 0;
+    for (const row of c.board()) for (const p of row) {
+      if (!p || p.color !== opp) continue;
+      if (!c.attackers(p.square, me).includes(m.to)) continue;
+      if (p.type === 'k' || VAL[p.type] > myVal || (VAL[p.type] >= 3 && c.attackers(p.square, opp).length === 0)) n++;
+    }
+    return n >= 2;
+  }
+  function sanLine(fen, pv, n) { return playLine(fen, pv, n).moves.map(m => m.san); }
+
+  // ---- PGN -> game object ----
+  function clkSecs(comment) {
+    const m = /\[%clk\s+(\d+):(\d+):(\d+(?:\.\d+)?)\]/.exec(comment || '');
+    return m ? +m[1] * 3600 + +m[2] * 60 + parseFloat(m[3]) : null;
+  }
+  function parsePgn(pgn) {
+    const c = new Chess();
+    c.loadPgn(pgn);
+    const moves = c.history({ verbose: true });
+    const byFen = new Map(c.getComments().map(x => [x.fen, x.comment]));
+    const clocks = moves.map(m => clkSecs(byFen.get(m.after)));
+    return { headers: c.header(), moves, clocks };
+  }
+  function baseSeconds(tc) {
+    if (!tc || tc.includes('/') || tc === '-') return null; // daily / correspondence
+    const b = parseInt(tc, 10);
+    return isFinite(b) ? b : null;
+  }
+
+  // ---- Analyse one game ----
+  // evals[i] exists for each ply i where the user is to move: { best, played }
+  //   best   = engine result for the position (score for the user, pv starting with the best move)
+  //   played = result of the same search restricted to the move actually played ("searchmoves"),
+  //            or null when the played move was the engine's best move.
+  // Comparing two searches from the same root cancels Stockfish's side-to-move bias at shallow depth.
+  function flip(ev) { return { cp: ev.cp != null ? -ev.cp : undefined, mate: ev.mate != null ? -ev.mate : undefined, pv: (ev.pv || []).slice(1) }; }
+  function analyseGame(game, evals) {
+    const { moves, clocks, base, color } = game;
+    const ttLimit = base ? Math.max(5, Math.min(0.1 * base, 60)) : null;
+    const phase = { opening: blank(), middlegame: blank(), endgame: blank() };
+    const tt = { moves: 0, errors: 0 }, flagged = [];
+    let accSum = 0, n = 0, maxWin = 0, minWin = 100;
+    const counts = { inaccuracy: 0, mistake: 0, blunder: 0 };
+    for (let i = 0; i < moves.length; i++) {
+      const m = moves[i], e = evals[i];
+      if (m.color !== color || !e || !e.best) continue;
+      const evB = e.best, isBest = !e.played || (evB.pv || [])[0] === m.lan;
+      const evP = isBest ? evB : e.played;              // user's point of view, same root
+      const evA = flip(evP);                            // opponent to move after the played move
+      const wb = winPct(cpOf(evB)), wa = winPct(cpOf(evP));
+      let loss = isBest ? 0 : Math.max(0, wb - wa);
+      // first 5 moves: treat as opening choices ("book"), only flag clear blunders
+      if (Math.floor(i / 2) + 1 <= 5 && loss < 25) loss = 0;
+      maxWin = Math.max(maxWin, wb); minWin = Math.min(minWin, wb);
+      const sev = loss >= 15 ? 'blunder' : loss >= 10 ? 'mistake' : loss >= 5 ? 'inaccuracy' : null;
+      const ph = phaseOf(m.before);
+      const clk = clocks[i], inTT = ttLimit != null && clk != null && clk < ttLimit;
+      accSum += moveAcc(loss); n++;
+      phase[ph].moves++; phase[ph].loss += loss;
+      if (inTT) tt.moves++;
+      if (!sev) continue;
+      counts[sev]++;
+      if (sev !== 'inaccuracy') { phase[ph].errors++; if (inTT) tt.errors++; }
+      const rec = { ply: i, move: Math.floor(i / 2) + 1, san: m.san, sev, loss: Math.round(loss), phase: ph, tt: !!inTT,
+        fen: m.before, from: m.from, to: m.to, best: sanLine(m.before, evB.pv, 1)[0] || null,
+        bestLine: sanLine(m.before, evB.pv, 5), reply: sanLine(m.after, evA.pv, 4),
+        evalBefore: fmtEval(evB), evalAfter: fmtEval(evP) };
+      if (sev !== 'inaccuracy') Object.assign(rec, themeOf(m, evB, evA, ph));
+      flagged.push(rec);
+    }
+    return { accuracy: n ? accSum / n : null, userMoves: n, counts, phase, tt, flagged, maxWin, minWin };
+  }
+  function blank() { return { moves: 0, loss: 0, errors: 0 }; }
+  function fmtEval(ev) { // ev is from the user's point of view
+    if (ev.mate != null) return ev.mate === 0 ? 'mated' : ev.mate > 0 ? 'M' + ev.mate : '-M' + (-ev.mate);
+    const v = ev.cp / 100; return (v > 0 ? '+' : '') + v.toFixed(1);
+  }
+
+  // material balance (for `me`) after each ply of a line; settled value is conservative
+  function matPath(fen, pv, n, me) {
+    const { c, moves } = playLine(fen, pv, n), path = [];
+    const t = new Chess(fen); path.push(matDiff(t, me));
+    for (const mv of moves) { t.move(mv.san); path.push(matDiff(t, me)); }
+    return { moves, path };
+  }
+  function themeOf(m, evB, evA, ph) {
+    const me = m.color;
+    if (evA.mate != null && evA.mate > 0 && !(evB.mate != null && evB.mate < 0)) return { theme: 'allowedMate' };
+    if (evB.mate != null && evB.mate > 0 && !(evA.mate != null && evA.mate < 0)) return { theme: 'missedMate' };
+    const base = matDiff(new Chess(m.before), me);
+    const A = matPath(m.after, evA.pv, 10, me), B = matPath(m.before, evB.pv, 10, me);
+    const tail = p => p.slice(-2);
+    // after my move: worst case is hidden by a pending recapture, so take the better of the last two
+    const mine = Math.max(...tail(A.path)) - base;
+    // best line: take the worse of the last two (don't credit an unfinished exchange)
+    const best = Math.min(...tail(B.path)) - base;
+    const drop = cpOf(evB) + cpOf(evA); // = before - after, in centipawns for me
+    if (mine <= -2) {
+      const r = A.moves[0];
+      const firstCap = A.moves.find(x => x.color !== me && x.captured);
+      const piece = firstCap ? firstCap.captured : null;
+      if (r && r.captured && r.to === m.to) return { theme: 'hungMoved', piece: m.piece };
+      if (isFork(r)) return { theme: 'fellFork', piece };
+      if (r && r.captured) return { theme: 'hungOther', piece };
+      return { theme: 'missedThreat', piece };
+    }
+    if (best - mine >= 2) {
+      const b0 = B.moves[0];
+      if (isFork(b0)) return { theme: 'missedFork' };
+      if (b0 && b0.captured && B.path[2] != null && B.path[2] - base >= Math.min(2, VAL[b0.captured])) return { theme: 'missedMaterial' };
+      return { theme: 'missedTactic' };
+    }
+    if (drop >= 300) {
+      const before = cpOf(evB), after = -cpOf(evA);
+      return { theme: before >= 150 && after >= -100 ? 'missedTactic' : 'missedThreat' };
+    }
+    return { theme: ph === 'opening' ? 'openingPos' : ph === 'endgame' ? 'endgamePos' : 'middlePos' };
+  }
+
+  // ---- Aggregate many analysed games into a report ----
+  function aggregate(games) {
+    const done = games.filter(g => g.analysis);
+    const R = { games: done.length, wdl: { win: 0, draw: 0, loss: 0 }, acc: 0, counts: { inaccuracy: 0, mistake: 0, blunder: 0 },
+      moves: 0, themes: {}, phase: { opening: blank(), middlegame: blank(), endgame: blank() },
+      tt: { moves: 0, errors: 0, games: 0 }, pieces: {}, openings: {}, missedWins: [], lostWinning: 0, byColor: { w: blank2(), b: blank2() } };
+    let accN = 0, totalErrors = 0;
+    for (const g of done) {
+      const a = g.analysis;
+      R.wdl[g.result]++;
+      if (a.accuracy != null) { R.acc += a.accuracy; accN++; }
+      R.moves += a.userMoves;
+      for (const k in a.counts) R.counts[k] += a.counts[k];
+      for (const k in a.phase) for (const f in a.phase[k]) R.phase[k][f] += a.phase[k][f];
+      R.tt.moves += a.tt.moves; R.tt.errors += a.tt.errors; if (a.tt.moves) R.tt.games++;
+      const bc = R.byColor[g.color]; bc.games++; bc.score += g.result === 'win' ? 1 : g.result === 'draw' ? 0.5 : 0;
+      if (a.maxWin >= 90 && g.result !== 'win') R.missedWins.push(g);
+      if (a.maxWin >= 75 && g.result === 'loss') R.lostWinning++;
+      const fam = family(g.opening);
+      const o = R.openings[fam] || (R.openings[fam] = { name: fam, games: 0, score: 0, w: 0, b: 0, openErr: 0, acc: 0 });
+      o.games++; o.score += g.result === 'win' ? 1 : g.result === 'draw' ? 0.5 : 0; o[g.color]++;
+      o.acc += a.accuracy || 0;
+      for (const f of a.flagged) {
+        if (!f.theme) continue;
+        totalErrors++;
+        if (f.phase === 'opening') o.openErr++;
+        const t = R.themes[f.theme] || (R.themes[f.theme] = { id: f.theme, count: 0, blunders: 0, loss: 0, games: new Set(), examples: [] });
+        t.count++; if (f.sev === 'blunder') t.blunders++; t.loss += f.loss; t.games.add(g.id);
+        t.examples.push({ ...f, game: g });
+        if (f.piece && ['hungMoved', 'hungOther', 'fellFork', 'missedThreat'].includes(f.theme)) R.pieces[f.piece] = (R.pieces[f.piece] || 0) + 1;
+      }
+    }
+    R.acc = accN ? R.acc / accN : null;
+    R.totalErrors = totalErrors;
+    const per10 = x => done.length ? x * 10 / done.length : 0;
+    R.ranked = Object.values(R.themes).map(t => ({ ...t, ...THEMES[t.id], games: t.games.size,
+      weight: t.loss, per10: per10(t.count) }))
+      .sort((a, b) => b.weight - a.weight);
+    for (const t of R.ranked) t.examples.sort((a, b) => b.loss - a.loss);
+    R.openingList = Object.values(R.openings).map(o => ({ ...o, pct: o.score / o.games * 100, acc: o.acc / o.games }))
+      .sort((a, b) => b.games - a.games);
+    R.insights = insights(R);
+    return R;
+  }
+  function family(name) {
+    if (!name) return 'Unknown';
+    const head = name.split(/[:,]/)[0].replace(/['’]/g, '').trim(), w = head.split(/\s+/);
+    const k = w.findIndex(x => /^(Defense|Defence|Opening|Attack|Game|Gambit|System|Countergambit)$/i.test(x));
+    return k >= 0 ? w.slice(0, k + 1).join(' ') : w.slice(0, 3).join(' ');
+  }
+  function blank2() { return { games: 0, score: 0 }; }
+
+  function insights(R) {
+    const out = [];
+    const n = R.games; if (!n) return out;
+    const top = R.ranked.slice(0, 3);
+    for (const t of top) out.push({ title: t.name, kind: t.kind, theme: t.id,
+      detail: `${t.count} mistake${t.count === 1 ? '' : 's'} (${t.blunders} blunder${t.blunders === 1 ? '' : 's'}) across ${t.games} of ${n} games.`, tip: t.tip });
+    if (R.tt.moves && R.totalErrors >= 3) {
+      const errShare = R.tt.errors / Math.max(1, R.counts.mistake + R.counts.blunder) * 100;
+      const moveShare = R.tt.moves / Math.max(1, R.moves) * 100;
+      if (errShare >= 20 && errShare > moveShare * 1.5)
+        out.push({ title: 'Time trouble', kind: 'practical', detail: `${Math.round(errShare)}% of your mistakes came when you were low on the clock, though only ${Math.round(moveShare)}% of your moves were played then.`,
+          tip: 'Spend less time early in the game: play known opening moves quickly and save deep thinks for critical moments. Consider a slightly slower time control to train.' });
+    }
+    if (R.missedWins.length >= 2 || (n >= 5 && R.missedWins.length / n >= 0.15))
+      out.push({ title: 'Converting winning positions', kind: 'practical', detail: `${R.missedWins.length} game${R.missedWins.length === 1 ? '' : 's'} where you were clearly winning (90%+) but didn't win${R.lostWinning ? `; ${R.lostWinning} of them ended in a loss` : ''}.`,
+        tip: 'When ahead, simplify: trade pieces (not pawns), remove counterplay, and check every opponent check and capture before moving. Don\'t rush.' });
+    const ph = ['opening', 'middlegame', 'endgame'].filter(k => R.phase[k].moves >= 10)
+      .map(k => ({ k, avg: R.phase[k].loss / R.phase[k].moves })).sort((a, b) => b.avg - a.avg);
+    if (ph.length >= 2 && ph[0].avg > ph[ph.length - 1].avg * 1.4)
+      out.push({ title: `Weakest phase: ${ph[0].k}`, kind: 'phase', detail: `You lose on average ${ph[0].avg.toFixed(1)} win-% points per move in the ${ph[0].k}, against ${ph[ph.length - 1].avg.toFixed(1)} in the ${ph[ph.length - 1].k}.`,
+        tip: ph[0].k === 'endgame' ? THEMES.endgamePos.tip : ph[0].k === 'opening' ? THEMES.openingPos.tip : 'Most middlegame losses are tactical. Combine daily puzzles with slower, more careful calculation in your games.' });
+    const weak = R.openingList.filter(o => o.games >= 3 && o.pct < 40).sort((a, b) => a.pct - b.pct)[0];
+    if (weak) out.push({ title: `Trouble opening: ${weak.name}`, kind: 'opening', detail: `You scored ${Math.round(weak.pct)}% in ${weak.games} games with this opening.`,
+      tip: 'Review these games together: where did you first go wrong? Learn the main plans for this opening, or switch to a line you understand better.' });
+    return out;
+  }
+
+  return { THEMES, PNAME, VAL, parsePgn, baseSeconds, analyseGame, aggregate, phaseOf, winPct, cpOf };
+}
+
+{
+const core = makeCore(Chess);
+window.__cmfReady = true;
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const SF = 'https://cdn.jsdelivr.net/npm/stockfish.js@10.0.2/';
+const store = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} } };
+const pad = n => String(n).padStart(2, '0');
+const ymd = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const parseYmd = (s, end) => { const [y, m, d] = s.split('-').map(Number); return end ? new Date(y, m - 1, d, 23, 59, 59, 999) : new Date(y, m - 1, d); };
+
+// ---------- board drawing ----------
+const GLYPH = { k: '♚', q: '♛', r: '♜', b: '♝', n: '♞', p: '♟' };
+function board(fen, flip, hl = {}, px) {
+  const rows = fen.split(' ')[0].split('/'); const cells = [];
+  for (let r = 0; r < 8; r++) { let f = 0;
+    for (const ch of rows[r]) { if (/\d/.test(ch)) { for (let k = 0; k < +ch; k++) cells.push({ r, f: f++, p: null }); } else cells.push({ r, f: f++, p: ch }); } }
+  if (flip) cells.reverse();
+  return `<div class="board" style="--pf:${px || 26}px">` + cells.map(c => {
+    const sq = 'abcdefgh'[c.f] + (8 - c.r), cls = ((c.r + c.f) % 2 ? 'd' : 'l') + (hl.played?.includes(sq) ? ' pl' : hl.best?.includes(sq) ? ' bs' : '');
+    const pc = c.p ? `<span class="${c.p === c.p.toUpperCase() ? 'pw' : 'pb'}">${GLYPH[c.p.toLowerCase()]}︎</span>` : '';
+    return `<div class="${cls}">${pc}</div>`; }).join('') + '</div>';
+}
+$('heroBoard').innerHTML = board('r1bqk2r/pppp1ppp/2n2n2/2b1p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4', false, { best: ['h5', 'f7'] }, 30);
+
+// ---------- settings ----------
+const saved = store.get('cmf:settings') || {};
+for (const id of ['userCC', 'userLI', 'maxGames', 'depth']) if (saved[id] != null) $(id).value = saved[id];
+for (const id of ['useCC', 'useLI', 'rated']) if (saved[id] != null) $(id).checked = saved[id];
+if (saved.tcs) for (const b of $('tcs').children) b.setAttribute('aria-pressed', saved.tcs.includes(b.dataset.tc));
+function setPreset(days) { const t = new Date(), f = new Date(); f.setDate(t.getDate() - days + 1); $('from').value = ymd(f); $('to').value = ymd(t);
+  for (const b of $('presets').children) b.setAttribute('aria-pressed', +b.dataset.days === days); }
+setPreset(saved.days || 30);
+$('presets').addEventListener('click', e => { const b = e.target.closest('[data-days]'); if (b) setPreset(+b.dataset.days); });
+for (const id of ['from', 'to']) $(id).addEventListener('input', () => { for (const b of $('presets').children) b.setAttribute('aria-pressed', 'false'); });
+$('tcs').addEventListener('click', e => { const b = e.target.closest('[data-tc]'); if (b) b.setAttribute('aria-pressed', b.getAttribute('aria-pressed') !== 'true'); });
+$('userCC').addEventListener('input', () => { if ($('userCC').value) $('useCC').checked = true; });
+$('userLI').addEventListener('input', () => { if ($('userLI').value) $('useLI').checked = true; });
+
+function readSettings() {
+  const s = { userCC: $('userCC').value.trim(), userLI: $('userLI').value.trim(), useCC: $('useCC').checked, useLI: $('useLI').checked,
+    rated: $('rated').checked, maxGames: Math.max(1, Math.min(300, +$('maxGames').value || 25)), depth: +$('depth').value,
+    tcs: [...$('tcs').children].filter(b => b.getAttribute('aria-pressed') === 'true').map(b => b.dataset.tc),
+    from: $('from').value, to: $('to').value,
+    days: +([...$('presets').children].find(b => b.getAttribute('aria-pressed') === 'true')?.dataset.days || 0) || null };
+  store.set('cmf:settings', s); return s;
+}
+
+// ---------- fetching ----------
+const resultOf = r => r === 'win' ? 'win' : ['agreed', 'repetition', 'stalemate', 'insufficient', '50move', 'timevsinsufficient'].includes(r) ? 'draw' : 'loss';
+function openingFromUrl(u) {
+  if (!u) return null;
+  const slug = decodeURIComponent(u.split('/').pop() || '').split('...')[0].replace(/-\d+\..*$/, '').replace(/-\d+$/, '');
+  return slug.split('-').filter(Boolean).join(' ') || null;
+}
+function tfetch(url, opts = {}, ms = 30000) {
+  const c = new AbortController(), t = setTimeout(() => c.abort(), ms);
+  return fetch(url, { ...opts, signal: c.signal }).catch(e => { throw new Error(e.name === 'AbortError' ? 'the request timed out' : 'the request was blocked or the site is unreachable'); })
+    .finally(() => clearTimeout(t));
+}
+async function getJSON(url) {
+  const r = await tfetch(url);
+  if (r.status === 404) throw new Error('not found');
+  if (r.status === 429) { await new Promise(res => setTimeout(res, 3000)); return getJSON(url); }
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  return r.json();
+}
+async function fetchChessCom(s, from, to, status) {
+  const user = s.userCC.toLowerCase();
+  let arch;
+  try { arch = await getJSON(`https://api.chess.com/pub/player/${encodeURIComponent(user)}/games/archives`); }
+  catch (e) { throw new Error(e.message === 'not found' ? `Chess.com user "${s.userCC}" was not found.` : `Couldn't reach Chess.com (${e.message}).`); }
+  const months = (arch.archives || []).filter(u => { const [y, m] = u.split('/').slice(-2).map(Number);
+    return new Date(y, m, 1) > from && new Date(y, m - 1, 1) <= to; }).reverse();
+  const out = [];
+  for (const u of months) {
+    status(`Fetching Chess.com games: ${u.split('/').slice(-2).join('-')}`);
+    const { games = [] } = await getJSON(u);
+    for (const g of games) {
+      const end = new Date(g.end_time * 1000);
+      if (g.rules !== 'chess' || end < from || end > to || !s.tcs.includes(g.time_class) || (s.rated && !g.rated) || !g.pgn) continue;
+      const color = g.white.username.toLowerCase() === user ? 'w' : 'b', me = color === 'w' ? g.white : g.black, op = color === 'w' ? g.black : g.white;
+      const ecoUrl = /\[ECOUrl "([^"]+)"\]/.exec(g.pgn);
+      out.push({ id: 'cc:' + g.url, site: 'Chess.com', url: g.url, end, speed: g.time_class, tc: g.time_control, color,
+        result: resultOf(me.result), opp: op.username, oppRating: op.rating, myRating: me.rating,
+        opening: openingFromUrl(ecoUrl && ecoUrl[1]), pgn: g.pgn });
+    }
+    if (out.length >= s.maxGames * 3) break;
+  }
+  return out;
+}
+async function fetchLichess(s, from, to, status) {
+  status('Fetching Lichess games…');
+  const perf = s.tcs.flatMap(t => t === 'bullet' ? ['ultraBullet', 'bullet'] : t === 'daily' ? ['correspondence'] : [t]).join(',');
+  const q = new URLSearchParams({ since: +from, until: +to, perfType: perf, clocks: 'true', opening: 'true', pgnInJson: 'true', max: String(s.maxGames * 2), evals: 'false' });
+  if (s.rated) q.set('rated', 'true');
+  let r; try { r = await tfetch(`https://lichess.org/api/games/user/${encodeURIComponent(s.userLI)}?${q}`, { headers: { Accept: 'application/x-ndjson' } }, 120000); } catch (e) { throw new Error(`Couldn't reach Lichess (${e.message}).`); }
+  if (r.status === 404) throw new Error(`Lichess user "${s.userLI}" was not found.`);
+  if (!r.ok) throw new Error(`Couldn't reach Lichess (HTTP ${r.status}).`);
+  const text = await r.text(), out = [], user = s.userLI.toLowerCase();
+  for (const line of text.split('\n')) {
+    if (!line.trim()) continue; let g; try { g = JSON.parse(line); } catch (e) { continue; }
+    if (g.variant !== 'standard' || !g.pgn || ['aborted', 'noStart', 'unknownFinish'].includes(g.status)) continue;
+    const wn = g.players.white.user?.name || '', color = wn.toLowerCase() === user ? 'w' : 'b';
+    const me = g.players[color === 'w' ? 'white' : 'black'], op = g.players[color === 'w' ? 'black' : 'white'];
+    const speed = g.speed === 'ultraBullet' ? 'bullet' : g.speed === 'correspondence' ? 'daily' : g.speed;
+    const tc = /\[TimeControl "([^"]+)"\]/.exec(g.pgn);
+    out.push({ id: 'li:' + g.id, site: 'Lichess', url: 'https://lichess.org/' + g.id + (color === 'b' ? '/black' : ''), end: new Date(g.lastMoveAt || g.createdAt), speed,
+      tc: tc ? tc[1] : '-', color, result: !g.winner ? 'draw' : (g.winner === 'white') === (color === 'w') ? 'win' : 'loss',
+      opp: op.user?.name || (op.aiLevel ? 'Stockfish level ' + op.aiLevel : 'Anonymous'), oppRating: op.rating, myRating: me.rating,
+      opening: g.opening?.name || null, pgn: g.pgn });
+  }
+  return out;
+}
+function speedOf(tc) {
+  if (!tc || tc === '-' || tc.includes('/')) return 'daily';
+  const [b, i] = tc.split('+').map(Number), t = (b || 0) + 40 * (i || 0);
+  return t < 180 ? 'bullet' : t < 480 ? 'blitz' : t < 1500 ? 'rapid' : 'classical';
+}
+function gamesFromPgnFile(text, s, from, to) {
+  const names = [s.userCC, s.userLI].filter(Boolean).map(x => x.toLowerCase());
+  const chunks = text.replace(/\r/g, '').split(/\n(?=\[Event )/).filter(c => c.includes('['));
+  const out = [];
+  chunks.forEach((p, k) => {
+    const h = n => (new RegExp(`\\[${n} "([^"]*)"\\]`).exec(p) || [])[1];
+    const w = (h('White') || '').toLowerCase(), b = (h('Black') || '').toLowerCase();
+    let color = names.includes(w) ? 'w' : names.includes(b) ? 'b' : null;
+    if (!color) return;
+    const ds = (h('UTCDate') || h('Date') || '').replace(/\./g, '-'), end = /^\d{4}-\d\d-\d\d$/.test(ds) ? parseYmd(ds) : null;
+    if (end && (end < from || end > to)) return;
+    const tc = h('TimeControl') || '-', speed = speedOf(tc);
+    if (!s.tcs.includes(speed)) return;
+    const res = h('Result'), win = color === 'w' ? '1-0' : '0-1';
+    out.push({ id: 'pgn:' + (h('Link') || h('Site') || '') + ':' + ds + ':' + w + ':' + b + ':' + k, site: 'PGN file', url: /^https?:/.test(h('Link') || h('Site') || '') ? (h('Link') || h('Site')) : null,
+      end: end || new Date(), speed, tc, color, result: res === win ? 'win' : res === '1/2-1/2' ? 'draw' : 'loss',
+      opp: color === 'w' ? h('Black') : h('White'), oppRating: color === 'w' ? h('BlackElo') : h('WhiteElo'),
+      opening: h('Opening') || openingFromUrl(h('ECOUrl')), pgn: p });
+  });
+  return out;
+}
+
+// ---------- engine ----------
+let engineURL = null, engineKind = '';
+function probe(url) {
+  return new Promise(res => { let w; try { w = new Worker(url); } catch (e) { return res(false); }
+    const done = ok => { clearTimeout(to); w.terminate(); res(ok); }, to = setTimeout(() => done(false), 20000);
+    w.onmessage = e => { if (String(e.data).startsWith('uciok')) done(true); }; w.onerror = () => done(false); w.postMessage('uci'); });
+}
+async function engineSource() {
+  if (engineURL) return engineURL;
+  if (typeof WebAssembly === 'object') {
+    try { const t = (await (await tfetch(SF + 'stockfish.wasm.js')).text())
+        .replace('locateFile:function(e){return e}', 'locateFile:function(e){return "' + SF + '"+e}'); // load the .wasm from the CDN, not the blob URL
+      const url = URL.createObjectURL(new Blob([t], { type: 'text/javascript' }));
+      if (await probe(url)) { engineKind = 'WebAssembly'; return engineURL = url; } } catch (e) {}
+  }
+  const r = await tfetch(SF + 'stockfish.js', {}, 60000); if (!r.ok) throw new Error('Could not download the Stockfish engine.');
+  engineURL = URL.createObjectURL(new Blob([await r.text()], { type: 'text/javascript' })); engineKind = 'asm.js';
+  return engineURL;
+}
+class Engine {
+  constructor(url) { this.w = new Worker(url); this.job = null; this.w.onmessage = e => this.on(String(e.data));
+    this.w.postMessage('uci'); this.w.postMessage('setoption name Hash value 16'); }
+  on(d) {
+    if (!this.job) return;
+    if (d.startsWith('info ') && d.includes(' pv ') && !d.includes('bound')) {
+      const m = / score (cp|mate) (-?\d+)/.exec(d);
+      if (m) this.job.last = { [m[1]]: +m[2], pv: d.split(' pv ')[1].trim().split(/\s+/) };
+    } else if (d.startsWith('bestmove')) { const j = this.job; this.job = null; j.res(j.last || { cp: 0, pv: [] }); }
+  }
+  eval(fen, depth, only) { return new Promise(res => { this.job = { res, last: null }; this.w.postMessage('position fen ' + fen); this.w.postMessage('go depth ' + depth + (only ? ' searchmoves ' + only : '')); }); }
+  quit() { try { this.w.terminate(); } catch (e) {} }
+}
+
+// ---------- run ----------
+let state = { running: false, stop: false, games: [], engines: [], depth: 12 };
+$('setup').addEventListener('submit', e => { e.preventDefault(); start(null); });
+$('pgnFile').addEventListener('change', async e => { const f = e.target.files[0]; if (f) start(await f.text()); e.target.value = ''; });
+$('stop').addEventListener('click', () => { state.stop = true; for (const en of state.engines) en.quit(); finish(true); });
+
+async function start(pgnText) {
+  if (state.running) return;
+  $('err').textContent = '';
+  const s = readSettings();
+  if (!s.tcs.length) return void ($('err').textContent = 'Pick at least one time control.');
+  if (!s.from || !s.to || s.from > s.to) return void ($('err').textContent = 'Check the dates: "From" must be on or before "To".');
+  if (!pgnText && !((s.useCC && s.userCC) || (s.useLI && s.userLI))) return void ($('err').textContent = 'Enter a Chess.com or Lichess username.');
+  if (pgnText && !(s.userCC || s.userLI)) return void ($('err').textContent = 'Enter your username first, so I know which side you played in the PGN file.');
+  const from = parseYmd(s.from), to = parseYmd(s.to, true);
+  state = { running: true, stop: false, games: [], engines: [], depth: s.depth, settings: s, t0: 0, done: 0, total: 0 };
+  $('go').disabled = true; $('prog').hidden = false; $('stop').hidden = false; $('barFill').style.width = '0';
+  $('progTitle').textContent = 'Contacting Chess.com / Lichess…'; $('progText').textContent = ''; $('prog').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  const status = t => { $('progTitle').textContent = t; };
+  let games = [];
+  try {
+    if (pgnText) games = gamesFromPgnFile(pgnText, s, from, to);
+    else {
+      const errs = [];
+      if (s.useCC && s.userCC) try { games.push(...await fetchChessCom(s, from, to, status)); } catch (e) { errs.push(e.message); }
+      if (s.useLI && s.userLI) try { games.push(...await fetchLichess(s, from, to, status)); } catch (e) { errs.push(e.message); }
+      if (errs.length) $('err').textContent = errs.join(' ');
+    }
+  } catch (e) { $('err').textContent = 'Something went wrong while fetching games: ' + e.message; }
+  games.sort((a, b) => b.end - a.end);
+  games = games.slice(0, s.maxGames);
+  for (const g of games) {
+    try { const p = core.parsePgn(g.pgn); g.moves = p.moves; g.clocks = p.clocks; g.base = core.baseSeconds(g.tc); if (!g.opening) g.opening = p.headers.Opening || null; }
+    catch (e) { g.moves = []; }
+  }
+  games = games.filter(g => g.moves.filter(m => m.color === g.color).length >= 4);
+  state.games = games;
+  if (!games.length) {
+    $('prog').hidden = true; $('go').disabled = false; state.running = false;
+    if (!$('err').textContent) $('err').textContent = 'No games matched those settings. Try a longer period, more time controls, or untick "Rated games only".';
+    $('err').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    return;
+  }
+  // cached results first
+  const queue = [];
+  for (const g of games) { const c = store.get(`cmf:a2:${g.id}:${s.depth}`); if (c) g.analysis = c; else { queue.push(g); state.total += g.moves.filter(m => m.color === g.color).length; } }
+  renderReport();
+  if (!queue.length) return finish(false);
+  status('Loading the Stockfish engine…');
+  let url; try { url = await engineSource(); } catch (e) { $('err').textContent = e.message; return finish(true); }
+  const mobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.platform));
+  const n = Math.max(1, Math.min(mobile ? 2 : 4, (navigator.hardwareConcurrency || 2) - 1, queue.length));
+  state.engines = Array.from({ length: n }, () => new Engine(url));
+  state.t0 = performance.now(); let lastRender = 0;
+  const cached = games.length - queue.length;
+  const tick = () => {
+    const doneGames = games.filter(g => g.analysis).length;
+    status(`Analysing game ${Math.min(doneGames + 1, games.length)} of ${games.length}`);
+    const pct = state.total ? state.done / state.total : 1; $('barFill').style.width = (pct * 100).toFixed(1) + '%';
+    const el = (performance.now() - state.t0) / 1000, eta = state.done > 10 ? el / state.done * (state.total - state.done) : null;
+    $('progText').textContent = `${state.done} of ${state.total} of your moves checked · ${n} engine${n > 1 ? 's' : ''} (${engineKind}) at depth ${s.depth}` +
+      (cached ? ` · ${cached} game${cached > 1 ? 's' : ''} loaded from earlier runs` : '') + (eta != null ? ` · about ${fmtTime(eta)} left` : '');
+  };
+  let next = 0;
+  const worker = async (en, idx) => {
+    while (!state.stop && next < queue.length) {
+      const g = queue[next++];
+      const evals = {};
+      en.w.postMessage('ucinewgame');
+      for (let i = 0; i < g.moves.length && !state.stop; i++) {
+        const m = g.moves[i];
+        if (m.color !== g.color) continue;
+        const best = await en.eval(m.before, s.depth);
+        const played = (best.pv || [])[0] === m.lan ? null : await en.eval(m.before, s.depth, m.lan);
+        evals[i] = { best, played };
+        state.done++;
+        if (idx === 0 && performance.now() - lastRender > 400) { lastRender = performance.now();
+          $('liveBoard').innerHTML = board(m.after, g.color === 'b', { played: [m.from, m.to] }, 22);
+          $('liveCap').textContent = `vs ${g.opp || '?'} · move ${Math.floor(i / 2) + 1}`; }
+        if (state.done % 2 === 0) tick();
+      }
+      if (state.stop) return;
+      g.analysis = core.analyseGame({ moves: g.moves, clocks: g.clocks, base: g.base, color: g.color }, evals);
+      store.set(`cmf:a2:${g.id}:${s.depth}`, g.analysis);
+      tick(); renderReport();
+    }
+  };
+  await Promise.all(state.engines.map((en, i) => worker(en, i)));
+  if (!state.stop) finish(false);
+}
+function finish(stopped) {
+  for (const en of state.engines) en.quit(); state.engines = [];
+  state.running = false; $('go').disabled = false; $('stop').hidden = true;
+  if (stopped) $('progTitle').textContent = 'Stopped. Showing the games finished so far.';
+  else { $('progTitle').textContent = 'Analysis complete'; $('barFill').style.width = '100%'; }
+  renderReport();
+}
+const fmtTime = s => s < 60 ? `${Math.round(s)} s` : s < 3600 ? `${Math.round(s / 60)} min` : `${(s / 3600).toFixed(1)} h`;
+
+// ---------- report ----------
+const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+const fmtDate = d => d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+function renderReport() {
+  const games = state.games, R = core.aggregate(games);
+  state.report = R;
+  if (!R.games) { $('repBody').innerHTML = `<h2>Working on your first game…</h2><p class="mut">${plural(games.length, 'game')} found. The report appears as soon as the first one is analysed.</p>`; return; }
+  const top = R.ranked[0], bpg = R.counts.blunder / R.games, mpg = R.counts.mistake / R.games;
+  const errMoves = R.counts.mistake + R.counts.blunder;
+  const ttShare = errMoves ? Math.round(R.tt.errors / errMoves * 100) : 0;
+  const pending = games.length - R.games;
+  const finding = top ? `Your costliest habit: ${top.name.charAt(0).toLowerCase() + top.name.slice(1)}` : 'Clean play: no serious mistakes found';
+  const sum = top ? `${plural(top.count, 'mistake')} of this type across ${top.games} of ${R.games} games, the biggest share of the advantage you gave away.` : '';
+  let h = `<h2 class="find">${esc(finding)}</h2>
+   <p class="mut" style="margin:10px 0 0;max-width:46em">${esc(sum)} Based on ${plural(R.games, 'game')}${pending ? ` (${pending} still being analysed)` : ''} and ${R.moves} of your moves, checked by Stockfish at depth ${state.depth}.</p>
+   <div class="kpis">
+    <div class="kpi"><b>${R.wdl.win}–${R.wdl.draw}–${R.wdl.loss}</b><span>Won, drawn, lost</span></div>
+    <div class="kpi"><b>${R.acc != null ? R.acc.toFixed(1) + '%' : '–'}</b><span>Average accuracy</span></div>
+    <div class="kpi"><b>${bpg.toFixed(1)}</b><span>Blunders per game</span></div>
+    <div class="kpi"><b>${mpg.toFixed(1)}</b><span>Mistakes per game</span></div>
+    <div class="kpi"><b>${R.tt.moves ? ttShare + '%' : '–'}</b><span>Of errors in time trouble</span></div>
+   </div>
+   <h2 style="margin-top:36px">Areas to work on</h2>
+   <p class="mut small" style="margin:6px 0 0">Most costly first. Open the examples to see the real positions from your games: <span style="color:var(--red);font-weight:600">red</span> squares show your move, <span style="color:var(--ok);font-weight:600">green</span> the engine's best move.</p>
+   <div class="ins">`;
+  for (const it of R.insights) {
+    const t = it.theme ? R.ranked.find(x => x.id === it.theme) : null;
+    let ex = '';
+    if (t) ex = `<details><summary>Show ${Math.min(6, t.examples.length)} example${t.examples.length > 1 ? 's' : ''}</summary><div class="ex">${t.examples.slice(0, 6).map(exampleFig).join('')}</div></details>`;
+    if (it.title === 'Converting winning positions') ex = `<details><summary>Show these games</summary><ul>${R.missedWins.map(g => `<li>${gameLink(g)}</li>`).join('')}</ul></details>`;
+    h += `<article class="card"><div class="tag">${esc(kindName(it.kind))}</div><h3 style="margin-top:4px">${esc(it.title)}</h3><p>${esc(it.detail)}</p><p class="tip"><b>What to do:</b> ${esc(it.tip)}</p>${ex}</article>`;
+  }
+  if (!R.insights.length) h += `<p>No clear weak spots yet. Analyse more games for a fuller picture.</p>`;
+  h += `</div>`;
+  // breakdowns
+  const maxT = Math.max(1, ...R.ranked.map(t => t.count));
+  const ph = ['opening', 'middlegame', 'endgame'].map(k => ({ k, ...R.phase[k], avg: R.phase[k].moves ? R.phase[k].loss / R.phase[k].moves : 0, per100: R.phase[k].moves ? R.phase[k].errors / R.phase[k].moves * 100 : 0 }));
+  const maxP = Math.max(0.1, ...ph.map(p => p.per100));
+  const pcs = Object.entries(R.pieces).sort((a, b) => b[1] - a[1]), maxPc = Math.max(1, ...pcs.map(p => p[1]));
+  h += `<div class="grid2">
+    <div class="card"><h3>Every mistake by type</h3><p class="mut small">Mistakes and blunders only (${R.totalErrors} in total).</p>
+     ${R.ranked.map(t => hbar(t.name, t.count, maxT, t.kind === 'tactical' ? 'r' : '')).join('') || '<p>None yet.</p>'}</div>
+    <div class="card"><h3>By game phase</h3><p class="mut small">Mistakes and blunders per 100 of your moves.</p>
+     ${ph.map(p => hbar(cap(p.k) + ` (${p.moves} moves)`, +p.per100.toFixed(1), maxP)).join('')}
+     ${pcs.length ? `<h3 style="margin-top:20px">Pieces you lost to tactics</h3>${pcs.map(([p, c]) => hbar(cap(core.PNAME[p]), c, maxPc, 'r')).join('')}` : ''}</div>
+   </div>`;
+  // openings
+  h += `<div class="card" style="margin-top:16px"><h3>Openings</h3><div class="scroll"><table class="stack"><thead><tr><th>Opening</th><th class="n">Games</th><th class="n">As White / Black</th><th class="n">Score</th><th class="n">Accuracy</th><th class="n">Opening errors</th></tr></thead><tbody>
+    ${R.openingList.slice(0, 12).map(o => `<tr><td>${esc(o.name)}</td><td class="n">${o.games}</td><td class="n">${o.w} / ${o.b}</td><td class="n">${Math.round(o.pct)}%</td><td class="n">${o.acc.toFixed(1)}%</td><td class="n">${o.openErr}</td></tr>`).join('')}
+    </tbody></table></div></div>`;
+  // games
+  const done = games.filter(g => g.analysis);
+  h += `<div class="card" style="margin-top:16px"><h3>Games analysed</h3><div class="scroll"><table class="stack"><thead><tr><th>Date</th><th>Opponent</th><th>Colour</th><th>Type</th><th>Result</th><th class="n">Accuracy</th><th class="n">Blunders</th><th class="n">Mistakes</th><th class="n">Inaccuracies</th><th>Link</th></tr></thead><tbody>
+    ${done.map(g => `<tr><td>${fmtDate(g.end)}</td><td>${esc(g.opp)}${g.oppRating ? ` (${esc(g.oppRating)})` : ''}</td><td>${g.color === 'w' ? 'White' : 'Black'}</td><td>${esc(cap(g.speed))} ${esc(g.tc)}</td><td class="res-${g.result}">${cap(g.result)}</td>
+      <td class="n">${g.analysis.accuracy != null ? g.analysis.accuracy.toFixed(1) + '%' : '–'}</td><td class="n">${g.analysis.counts.blunder}</td><td class="n">${g.analysis.counts.mistake}</td><td class="n">${g.analysis.counts.inaccuracy}</td>
+      <td>${g.url ? `<a href="${esc(g.url)}" target="_blank" rel="noopener">${esc(g.site)}</a>` : esc(g.site)}</td></tr>`).join('')}
+    </tbody></table></div></div>
+   <div class="toolbar"><button class="btn" id="copyRep" type="button">Copy report as text</button><button class="btn" id="saveRep" type="button">Save report (.txt)</button><span class="mut small" id="copyMsg" role="status"></span></div>
+   <p class="mut small" style="margin-top:14px">How it works: each of your moves is compared with Stockfish's best move. Using Lichess's scale, a drop of 5, 10 or 15+ points in winning chances counts as an inaccuracy, mistake or blunder. Your move and the best move are searched from the same position, so the comparison is fair. Mistakes are grouped by following the engine's best continuation, to see whether material was lost, a fork appeared or a mate was missed. Your first five moves are treated as opening choices and only flagged if they are clear blunders. Time trouble means under 10% of the starting clock (at most 60 seconds). Higher engine depth gives more reliable results; depth 10 can misjudge quiet positions.</p>`;
+  $('repBody').innerHTML = h;
+  $('copyRep').onclick = async () => { try { await navigator.clipboard.writeText(reportText(R)); $('copyMsg').textContent = 'Copied.'; } catch (e) { $('copyMsg').textContent = 'Copy was blocked by the browser. Use Save instead.'; } };
+  $('saveRep').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([reportText(R)], { type: 'text/plain' }));
+    a.download = `chess-insight-report-${ymd(new Date())}.txt`; document.body.appendChild(a); a.click(); a.remove(); };
+}
+const cap = s => s ? s.charAt(0).toUpperCase() + s.slice(1) : '';
+const kindName = k => ({ tactical: 'Tactics', positional: 'Positional play', practical: 'Practical play', phase: 'Game phase', opening: 'Openings' }[k] || '');
+function hbar(label, v, max, cls = '') { return `<div class="hb"><span>${esc(label)}</span><div class="tr"><i class="${cls}" style="width:${Math.max(2, v / max * 100)}%"></i></div><b>${esc(v)}</b></div>`; }
+function gameLink(g) { const t = `${fmtDate(g.end)} vs ${g.opp} (${g.result})`; return g.url ? `<a href="${esc(g.url)}" target="_blank" rel="noopener">${esc(t)}</a>` : esc(t); }
+function exampleFig(e) {
+  const g = e.game, c = new Chess(e.fen); let best = [];
+  if (e.best) { try { const m = c.move(e.best); best = [m.from, m.to]; } catch (x) {} }
+  const link = g.url ? (g.site === 'Lichess' ? g.url.replace(/\/black$/, '') + '#' + (e.ply + 1) : g.url) : null;
+  return `<figure>${board(e.fen, g.color === 'b', { played: [e.from, e.to], best }, 22)}
+   <figcaption><span class="sev-${e.sev}">${e.move}${g.color === 'w' ? '.' : '…'} ${esc(e.san)}${e.sev === 'blunder' ? '??' : '?'}</span> (${esc(e.evalBefore)} → ${esc(e.evalAfter)})<br>
+   Best was <b>${esc(e.best || '?')}</b>${e.reply.length ? `. After your move: ${esc(e.reply.slice(0, 3).join(' '))}` : ''}${e.tt ? '. <i>Low on time.</i>' : ''}<br>
+   <span class="mut">vs ${esc(g.opp)}, ${fmtDate(g.end)}</span>${link ? ` · <a href="${esc(link)}" target="_blank" rel="noopener">Open game</a>` : ''}</figcaption></figure>`;
+}
+function reportText(R) {
+  const L = [`CHESS INSIGHT REPORT (${state.settings.from} to ${state.settings.to})`, `Games: ${R.games}  W-D-L: ${R.wdl.win}-${R.wdl.draw}-${R.wdl.loss}  Avg accuracy: ${R.acc != null ? R.acc.toFixed(1) + '%' : '-'}`,
+    `Blunders/game: ${(R.counts.blunder / R.games).toFixed(1)}  Mistakes/game: ${(R.counts.mistake / R.games).toFixed(1)}`, '', 'AREAS TO WORK ON'];
+  for (const it of R.insights) L.push(`- ${it.title}: ${it.detail}`, `  What to do: ${it.tip}`);
+  L.push('', 'MISTAKES BY TYPE'); for (const t of R.ranked) L.push(`- ${t.name}: ${t.count} (${t.blunders} blunders)`);
+  L.push('', 'WORST MOVES');
+  const worst = R.ranked.flatMap(t => t.examples).sort((a, b) => b.loss - a.loss).slice(0, 10);
+  for (const e of worst) L.push(`- ${fmtDate(e.game.end)} vs ${e.game.opp}: move ${e.move} ${e.san} (best ${e.best}) - ${core.THEMES[e.theme].name}${e.game.url ? ' - ' + e.game.url : ''}`);
+  return L.join('\n');
+}
+}
+</script>
+</body>
+</html>
