@@ -8,6 +8,6 @@ Enter a Chess.com and/or Lichess username, choose a period and time controls, an
 
 **Over-the-board games:** switch to the *Over-the-board* tab to scan a handwritten scoresheet from a photo, paste a PGN or type the moves. You're asked for the time control on import, and games are kept in your OTB game library for future analysis.
 
-The scoresheet reader uses the open-source handwriting model [chess-ocr-bilstm](https://huggingface.co/GerhardTrippen/chess-ocr-bilstm) by Gerhard Trippen (MIT licence), run in the browser with ONNX Runtime Web, and only ever picks legal moves. Opening names come from [lichess-org/chess-openings](https://github.com/lichess-org/chess-openings) (CC0).
+The scoresheet reader uses the open-source handwriting model [chess-ocr-bilstm](https://huggingface.co/GerhardTrippen/chess-ocr-bilstm) by Gerhard Trippen (MIT licence), run in the browser with ONNX Runtime Web, and only ever picks legal moves. Chess pieces are the cburnett set by Colin M.L. Burnett (GPLv2+ / CC BY-SA 3.0), as used by Lichess. Opening names come from [lichess-org/chess-openings](https://github.com/lichess-org/chess-openings) (CC0).
 
 Everything runs in the browser: games are fetched directly from the public Chess.com and Lichess APIs, nothing is sent anywhere else, and analysed games are cached in your browser.
