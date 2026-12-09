@@ -1602,7 +1602,7 @@ function cellInput(m, u0, u1, v0, v1) {
   for (let i = 0; i < out.length; i++) { const v = out[i] * 255; id.data[i * 4] = id.data[i * 4 + 1] = id.data[i * 4 + 2] = v; id.data[i * 4 + 3] = 255; }
   g.putImageData(id, 0, 0);
   for (let i = 0; i < out.length; i++) out[i] = out[i] * 2 - 1;
-  return { tensor: out, thumb: c.toDataURL('image/png'), empty: ink < vals.length * 0.004 };
+  return { tensor: out, thumb: c.toDataURL('image/png'), empty: ink < vals.length * 0.012 };
 }
 async function readSheet() {
   modal(`<h2>Reading your scoresheet</h2><p class="steps">Step 3 of 3 · Reading</p><div class="bar"><i id="rBar"></i></div><p class="mut" id="rText">Getting the handwriting model ready…</p><p class="err" id="rErr"></p>
