@@ -100,7 +100,7 @@ select.inp{-webkit-appearance:none;appearance:none;padding-right:34px;background
  <div class="wrap">
   <div>
    <h1>Chess Insight</h1>
-   <p class="lede">Pulls your Chess.com and Lichess games, checks every move with the Stockfish engine, and groups your mistakes into the patterns that cost you the most.</p>
+   <p class="lede">Pulls your Chess.com and Lichess games, or your over-the-board games from scoresheet photos and PGNs, checks every move with the Stockfish engine, and groups your mistakes into the patterns that cost you the most.</p>
    <div class="hero-board" id="heroBoard"></div><p class="small" style="color:#cfe0d2;margin:8px 0 0;max-width:300px">How examples look: the green squares mark the engine's best move (here Qxf7, checkmate).</p>
   </div>
   <form class="setup" id="setup" autocomplete="on">
@@ -186,7 +186,8 @@ select.inp{-webkit-appearance:none;appearance:none;padding-right:34px;background
 .steps{font-size:13px;color:var(--mut);margin:0 0 12px}
 .scanwrap{position:relative;touch-action:none;user-select:none;-webkit-user-select:none;border-radius:10px;overflow:hidden;background:#222}
 .scanwrap canvas{display:block;width:100%;height:auto}
-.ctl{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin:12px 0}
+.ctl{display:grid;grid-template-columns:1fr 1fr 2fr;gap:10px;margin:12px 0;align-items:end}
+@media(max-width:520px){.ctl{grid-template-columns:1fr 1fr}.ctl>div:last-child{grid-column:1/-1}}
 textarea.inp{min-height:140px;font:14px/1.45 ui-monospace,Menlo,Consolas,monospace;resize:vertical}
 .rev{display:grid;grid-template-columns:minmax(0,1fr) 240px;gap:16px;align-items:start}
 .revlist{max-height:60vh;overflow-y:auto;border:1px solid var(--line);border-radius:10px}
@@ -1393,8 +1394,8 @@ function stepGrid() {
   modal(`<button class="x" data-close aria-label="Close">×</button><h2>Scan a scoresheet</h2><p class="steps">Step 2 of 3 · Mark the moves</p>
    <p class="small" style="margin-top:0">Drag the corner dots so each green box covers one column of moves, <b>White and Black only, not the move numbers</b>. Line the thin lines up with the rows on the sheet. Drag inside a box to move it.</p>
    <div class="ctl">
-    <div><label class="f" for="gBlocks">Move columns on the sheet</label><select class="inp" id="gBlocks">${[1, 2, 3, 4].map(n => `<option${n === scan.nBlocks ? ' selected' : ''}>${n}</option>`).join('')}</select></div>
-    <div><label class="f" for="gRows">Moves in each column</label><input class="inp" id="gRows" type="number" min="5" max="60" inputmode="numeric" value="${scan.rows}"></div>
+    <div><label class="f" for="gBlocks">Columns</label><select class="inp" id="gBlocks">${[1, 2, 3, 4].map(n => `<option${n === scan.nBlocks ? ' selected' : ''}>${n}</option>`).join('')}</select></div>
+    <div><label class="f" for="gRows">Moves per column</label><input class="inp" id="gRows" type="number" min="5" max="60" inputmode="numeric" value="${scan.rows}"></div>
     <div><label class="f" for="gSplit">White | Black split</label><input id="gSplit" type="range" min="30" max="70" value="${Math.round(scan.split * 100)}" style="width:100%;min-height:42px;accent-color:var(--green2)"></div>
    </div>
    <div class="scanwrap"><canvas id="gCan"></canvas></div>
