@@ -1355,9 +1355,14 @@ async function getModel(onProg) {
 function openScan() {
   modal(`<button class="x" data-close aria-label="Close">×</button><h2>Scan a scoresheet</h2><p class="steps">Step 1 of 3 · Photo</p>
    <p>Use a photo or a scanned PDF. For photos, lay the sheet flat in good light and shoot straight on, so the moves fill most of the picture. Clear writing in separate boxes reads best.</p>
-   <div class="actions"><label class="btn pri" style="display:inline-flex;align-items:center;justify-content:center">Take or choose a photo or PDF<input type="file" accept="image/*,application/pdf,.pdf" id="scanFile" hidden></label></div>
+   <div class="actions"><label class="btn pri" style="display:inline-flex;align-items:center;justify-content:center">Choose a file (PDF or photo)<input type="file" id="scanFile" hidden></label>
+    <label class="btn" style="display:inline-flex;align-items:center;justify-content:center">Take a photo<input type="file" accept="image/*" capture="environment" id="scanCam" hidden></label></div>
    <p class="mut small">The photo stays on your device. The first scan downloads the 41 MB handwriting model once (open-source model by Gerhard Trippen, MIT licence).</p><p class="err" id="scanErr"></p>`);
-  $('scanFile').onchange = e => { const f = e.target.files[0]; if (!f) return; if (f.type === 'application/pdf' || /\.pdf$/i.test(f.name)) loadScanPdf(f); else loadScanImage(f); };
+  const pickSheet = e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+    if (f.type === 'application/pdf' || /\.pdf$/i.test(f.name)) loadScanPdf(f);
+    else if (/^image\//.test(f.type) || /\.(jpe?g|png|heic|heif|webp|gif|bmp|tiff?)$/i.test(f.name)) loadScanImage(f);
+    else $('scanErr').textContent = `"${f.name}" isn't a PDF or a photo. Choose a PDF, JPEG, PNG or HEIC file.`; };
+  $('scanFile').onchange = pickSheet; $('scanCam').onchange = pickSheet;
 }
 function useSheet(src, sw, sh) { // src: image or canvas -> working copy + grayscale
   const k = Math.min(1, 2200 / Math.max(sw, sh)), W = Math.round(sw * k), H = Math.round(sh * k);
@@ -1373,7 +1378,7 @@ function useSheet(src, sw, sh) { // src: image or canvas -> working copy + grays
 function loadScanImage(file) {
   const img = new Image(), url = URL.createObjectURL(file);
   img.onload = () => { URL.revokeObjectURL(url); useSheet(img, img.naturalWidth, img.naturalHeight); };
-  img.onerror = () => { $('scanErr').textContent = 'That photo couldn\'t be opened. Try a JPEG or PNG.'; };
+  img.onerror = () => { URL.revokeObjectURL(url); if ($('scanErr')) $('scanErr').textContent = 'That picture couldn\'t be opened. Try a PDF, JPEG or PNG.'; };
   img.src = url;
 }
 const PDFJS = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/';
