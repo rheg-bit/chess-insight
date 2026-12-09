@@ -1587,8 +1587,14 @@ function cellInput(m, u0, u1, v0, v1) {
   const span = Math.max(25, hi - lo);
   for (let i = 0; i < vals.length; i++) vals[i] = Math.max(0, Math.min(1, (vals[i] - lo) / span));
   // remove printed box lines that run right across the cell
-  for (let y = 0; y < h; y++) { let dark = 0; for (let x = 0; x < w; x++) if (vals[y * w + x] < 0.5) dark++; if (dark > w * 0.6) for (let x = 0; x < w; x++) vals[y * w + x] = 1; }
-  for (let x = 0; x < w; x++) { let dark = 0; for (let y = 0; y < h; y++) if (vals[y * w + x] < 0.5) dark++; if (dark > h * 0.6) for (let y = 0; y < h; y++) vals[y * w + x] = 1; }
+  // ruled lines near the box edges are thinner targets (often slightly tilted), so use a lower bar there
+  const rowsToClear = [], colsToClear = [];
+  for (let y = 0; y < h; y++) { let dark = 0; for (let x = 0; x < w; x++) if (vals[y * w + x] < 0.5) dark++;
+    const edge = y < h * 0.25 || y >= h * 0.75; if (dark > w * (edge ? 0.4 : 0.6)) rowsToClear.push(y); }
+  for (const y of rowsToClear) for (let yy = Math.max(0, y - 1); yy <= Math.min(h - 1, y + 1); yy++) if (yy === y || yy < h * 0.25 || yy >= h * 0.75) for (let x = 0; x < w; x++) vals[yy * w + x] = 1;
+  for (let x = 0; x < w; x++) { let dark = 0; for (let y = 0; y < h; y++) if (vals[y * w + x] < 0.5) dark++;
+    const edge = x < w * 0.06 || x >= w * 0.94; if (dark > h * (edge ? 0.45 : 0.7)) colsToClear.push(x); }
+  for (const x of colsToClear) for (let y = 0; y < h; y++) vals[y * w + x] = 1;
   let ink = 0; for (let i = 0; i < vals.length; i++) if (vals[i] < 0.45) ink++;
   const out = new Float32Array(64 * 256).fill(1), ox = 4, oy = Math.floor((64 - h) / 2);
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) out[(oy + y) * 256 + ox + x] = vals[y * w + x];
@@ -1631,13 +1637,13 @@ async function readSheet() {
       await yieldUI();
     }
     if (!todo.length) throw new Error('no writing was found in the White and Black columns. Go back and check the boxes and the column layout.');
-    scan.locks = {}; scan.minLen = 0; scan.cur = 0;
+    scan.locks = {}; scan.minLen = 0; scan.cur = 0; scan.endAt = null;
     if ($('rText')) $('rText').textContent = 'Matching the writing to legal moves…';
     await yieldUI();
     stepReview();
   } catch (e) { if ($('rErr')) $('rErr').textContent = 'Couldn\'t read the sheet: ' + e.message; }
 }
-function decodeScan() { return ocr.decodeGame(scan.cells, scan.locks, scan.minLen); }
+function decodeScan() { return ocr.decodeGame(scan.cells, scan.locks, Math.max(scan.minLen, scan.endAt ?? scan.cells.length)); }
 function stepReview() {
   const res = decodeScan(), plies = res.plies; scan.res = plies;
   scan.cur = Math.min(scan.cur, Math.max(0, plies.length - 1));
@@ -1671,7 +1677,7 @@ function stepReview() {
   list.addEventListener('change', e => {
     const s = e.target.closest('select[data-ply]'); if (!s) return; const ply = +s.dataset.ply;
     if (s.value === '__other') { scan.cur = ply; $('rvOther').hidden = false; $('rvOtherL').textContent = `Move ${Math.floor(ply / 2) + 1} for ${ply % 2 ? 'Black' : 'White'}`; $('rvOtherIn').focus(); return; }
-    if (s.value === '__end') { scan.cells = scan.cells.slice(0, ply); scan.thumbs = scan.thumbs.slice(0, ply); for (const k in scan.locks) if (+k >= ply) delete scan.locks[k]; scan.minLen = 0; scan.cur = Math.max(0, ply - 1); return rerender(); }
+    if (s.value === '__end') { scan.cells = scan.cells.slice(0, ply); scan.thumbs = scan.thumbs.slice(0, ply); scan.endAt = ply; for (const k in scan.locks) if (+k >= ply) delete scan.locks[k]; scan.minLen = 0; scan.cur = Math.max(0, ply - 1); return rerender(); }
     scan.locks[ply] = s.value; scan.cur = ply; rerender();
   });
   $('rvOtherOk').onclick = () => {
