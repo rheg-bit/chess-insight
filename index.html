@@ -72,6 +72,14 @@ label.f{display:block;font-size:14px;font-weight:600;margin-bottom:6px}
 .group{margin-bottom:16px}
 .actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:6px}
 .err{color:var(--red);font-weight:600;margin-top:10px}
+.tabs{display:grid;grid-template-columns:1fr 1fr;gap:4px;background:var(--soft);border-radius:12px;padding:4px;margin-bottom:16px}
+.tabs button{min-height:40px;border:0;border-radius:9px;background:transparent;font-weight:600;cursor:pointer;color:var(--mut)}
+.tabs button[aria-selected=true]{background:var(--card);color:var(--ink);box-shadow:0 1px 3px rgb(0 0 0/.12)}
+.otbbox{border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:16px}
+.otbbox .btns{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+.otbbox .btn{width:100%;padding:0 10px}
+.acct{font-size:14px;color:var(--mut);margin-top:10px}.acct button{font:inherit;color:var(--green2);background:none;border:0;padding:0;font-weight:600;cursor:pointer;text-decoration:underline}
+[hidden]{display:none!important}
 @media(max-width:860px){.top .wrap{grid-template-columns:minmax(0,1fr)}.hero-board,.hero-board+p{display:none}}
 input[type=date].inp{-webkit-appearance:none;appearance:none;display:block;min-width:0;max-width:100%;text-align:left}
 input[type=date]::-webkit-date-and-time-value{text-align:left;margin:0}
@@ -96,7 +104,20 @@ select.inp{-webkit-appearance:none;appearance:none;padding-right:34px;background
    <div class="hero-board" id="heroBoard"></div><p class="small" style="color:#cfe0d2;margin:8px 0 0;max-width:300px">How examples look: the green squares mark the engine's best move (here Qxf7, checkmate).</p>
   </div>
   <form class="setup" id="setup" autocomplete="on">
-   <div class="row sites">
+   <div class="tabs" role="tablist">
+    <button type="button" role="tab" id="tabOnline" aria-selected="true">Online games</button>
+    <button type="button" role="tab" id="tabOTB" aria-selected="false">Over-the-board</button>
+   </div>
+   <div class="otbbox" id="otbPanel" hidden>
+    <label class="f" for="otbName">Your name as written on scoresheets</label>
+    <input class="inp" id="otbName" placeholder="e.g. Reuben Heger" autocomplete="name">
+    <div class="btns">
+     <button type="button" class="btn" id="btnScan">Scan a scoresheet</button>
+     <button type="button" class="btn" id="btnImport">Add PGN or moves</button>
+    </div>
+    <p class="acct" id="acct"></p>
+   </div>
+   <div class="row sites" id="onlinePanel">
     <div class="site"><label class="chk"><input type="checkbox" id="useCC" checked> Chess.com</label>
      <input class="inp" id="userCC" placeholder="Chess.com username" aria-label="Chess.com username"></div>
     <div class="site"><label class="chk"><input type="checkbox" id="useLI"> Lichess</label>
@@ -120,10 +141,10 @@ select.inp{-webkit-appearance:none;appearance:none;padding-right:34px;background
     <div><label class="f" for="depth">Engine depth</label><select class="inp" id="depth">
      <option value="10">10 · quick</option><option value="12" selected>12 · standard</option><option value="14">14 · thorough</option><option value="16">16 · deep (slow)</option></select></div>
    </div>
-   <label class="chk" style="display:flex;gap:8px;align-items:center;margin-bottom:12px"><input type="checkbox" id="rated" checked> Rated games only</label>
+   <label class="chk" id="ratedRow" style="display:flex;gap:8px;align-items:center;margin-bottom:12px"><input type="checkbox" id="rated" checked> Rated games only</label>
    <div class="actions">
     <button class="btn pri" id="go" type="submit">Fetch and analyse</button>
-    <label class="btn" style="display:inline-flex;align-items:center;justify-content:center;cursor:pointer">Or load a PGN file<input type="file" id="pgnFile" accept=".pgn,.txt" hidden></label>
+    <label class="btn" id="pgnLabel" style="display:inline-flex;align-items:center;justify-content:center;cursor:pointer">Or load a PGN file<input type="file" id="pgnFile" accept=".pgn,.txt" hidden></label>
    </div>
    <div class="err" id="err" role="alert"></div>
    <p class="err" id="frameNote" hidden>It looks like this page is open inside a preview window, which blocks it from contacting Chess.com and Lichess. Download the file, then double-click it to open it in your browser.</p>
@@ -150,6 +171,47 @@ select.inp{-webkit-appearance:none;appearance:none;padding-right:34px;background
  </div>
 </section>
 
+
+<style>
+.lib table td,.lib table th{white-space:nowrap}.lib td.op{white-space:normal}
+.lib .tools{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
+.mini{min-height:36px;padding:0 12px;border-radius:8px;border:1px solid var(--line);background:var(--card);cursor:pointer;font-weight:600;font-size:14px}
+.mini.del{color:var(--red)}
+.tag2{display:inline-block;font-size:12px;font-weight:600;border-radius:99px;padding:1px 8px;background:var(--soft);color:var(--mut)}
+.tag2.ok{color:var(--ok)}
+.modal{position:fixed;inset:0;z-index:50;background:rgb(10 20 14/.55);display:flex;align-items:flex-start;justify-content:center;overflow-y:auto;padding:max(16px,env(safe-area-inset-top)) 12px 40px}
+.sheet{background:var(--card);color:var(--ink);border-radius:16px;width:min(760px,100%);padding:clamp(16px,3vw,26px);box-shadow:0 20px 60px rgb(0 0 0/.35)}
+.sheet h2{font-size:24px;margin-bottom:6px}
+.sheet .x{float:right;min-width:44px;min-height:44px;border:0;background:var(--soft);border-radius:10px;font-size:22px;cursor:pointer;color:var(--ink)}
+.steps{font-size:13px;color:var(--mut);margin:0 0 12px}
+.scanwrap{position:relative;touch-action:none;user-select:none;-webkit-user-select:none;border-radius:10px;overflow:hidden;background:#222}
+.scanwrap canvas{display:block;width:100%;height:auto}
+.ctl{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin:12px 0}
+textarea.inp{min-height:140px;font:14px/1.45 ui-monospace,Menlo,Consolas,monospace;resize:vertical}
+.rev{display:grid;grid-template-columns:minmax(0,1fr) 240px;gap:16px;align-items:start}
+.revlist{max-height:60vh;overflow-y:auto;border:1px solid var(--line);border-radius:10px}
+.rv{display:grid;grid-template-columns:2.4em minmax(0,1fr) minmax(0,1fr);gap:6px;padding:6px 8px;border-bottom:1px solid var(--line);align-items:start}
+.rv .num{color:var(--mut);font-weight:600;padding-top:8px}
+.cell img{display:block;width:100%;max-width:200px;border-radius:4px;border:1px solid var(--line);background:#fff}
+.cell select{width:100%;min-height:38px;margin-top:4px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:inherit;font-size:16px;padding:0 6px}
+.cell.flag select{border:2px solid var(--amber)}
+.cell.cur select{outline:3px solid var(--green2)}
+.revside{position:sticky;top:0}
+@media(max-width:640px){.rev{grid-template-columns:minmax(0,1fr)}.revside{position:static;max-width:260px}}
+</style>
+<section class="band lib" id="library" hidden>
+ <div class="wrap">
+  <h2>Your OTB games</h2>
+  <p class="mut" id="libInfo" style="margin:6px 0 0"></p>
+  <div class="tools">
+   <button type="button" class="mini" id="btnExport">Export backup</button>
+   <label class="mini" style="display:inline-flex;align-items:center">Import backup<input type="file" id="backupFile" accept=".json,application/json" hidden></label>
+   <button type="button" class="mini" id="btnUpload" hidden>Upload this device's games to the cloud</button>
+  </div>
+  <div class="scroll"><table class="stack" id="libTable"></table></div>
+ </div>
+</section>
+<div class="modal" id="modal" hidden><div class="sheet" id="sheet" role="dialog" aria-modal="true"></div></div>
 <style>
 .board{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));grid-template-rows:repeat(8,minmax(0,1fr));aspect-ratio:1/1;width:100%;border-radius:6px;overflow:hidden;box-shadow:0 2px 0 rgb(0 0 0/.15);container-type:inline-size}
 .board div{display:flex;align-items:center;justify-content:center;aspect-ratio:1/1;min-height:0;overflow:hidden;font-size:var(--pf,26px);font-size:9.5cqw;line-height:1;position:relative;user-select:none}
@@ -460,6 +522,132 @@ function makeCore(Chess) {
   return { THEMES, PNAME, VAL, parsePgn, baseSeconds, analyseGame, aggregate, phaseOf, winPct, cpOf };
 }
 
+// ---- Scoresheet reading: CTC scoring of legal moves against the handwriting model's output ----
+// Model: GerhardTrippen/chess-ocr-bilstm (MIT). Input [N,1,64,256] in [-1,1] (white = +1).
+// Output logits [T=63, N, 28]; class 0 = CTC blank.
+function makeOCR(Chess) {
+  const CH = ['', 'K', 'Q', 'R', 'B', 'N', 'a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', '1', '2', '3', '4', '5', '6', '7', '8', 'x', '+', '#', '=', 'O', '-'];
+  const IDX = Object.fromEntries(CH.map((c, i) => [c, i]).filter(([c]) => c));
+  const NEG = -1e30;
+  const lse = (a, b) => a === NEG ? b : b === NEG ? a : (a > b ? a + Math.log1p(Math.exp(b - a)) : b + Math.log1p(Math.exp(a - b)));
+
+  // logits for batch item b -> log-probabilities, Float32Array T*28
+  function logProbs(data, T, B, b) {
+    const out = new Float32Array(T * 28);
+    for (let t = 0; t < T; t++) {
+      const o = (t * B + b) * 28; let m = -Infinity;
+      for (let c = 0; c < 28; c++) m = Math.max(m, data[o + c]);
+      let s = 0; for (let c = 0; c < 28; c++) s += Math.exp(data[o + c] - m);
+      const l = m + Math.log(s);
+      for (let c = 0; c < 28; c++) out[t * 28 + c] = data[o + c] - l;
+    }
+    return out;
+  }
+  function greedy(lp, T) {
+    let s = '', prev = 0;
+    for (let t = 0; t < T; t++) {
+      let b = 0, bv = -Infinity;
+      for (let c = 0; c < 28; c++) if (lp[t * 28 + c] > bv) { bv = lp[t * 28 + c]; b = c; }
+      if (b !== prev && b !== 0) s += CH[b];
+      prev = b;
+    }
+    return s;
+  }
+  // log P(label string | frame log-probs), standard CTC forward pass
+  function ctc(lp, T, str) {
+    const lab = [];
+    for (const ch of str) { const i = IDX[ch]; if (i == null) return NEG; lab.push(i); }
+    const L = lab.length * 2 + 1;
+    if (lab.length === 0) { let s = 0; for (let t = 0; t < T; t++) s += lp[t * 28]; return s; }
+    const ext = new Int32Array(L); for (let i = 0; i < lab.length; i++) ext[2 * i + 1] = lab[i];
+    let a = new Float64Array(L).fill(NEG), n = new Float64Array(L);
+    a[0] = lp[ext[0]]; a[1] = lp[ext[1]];
+    for (let t = 1; t < T; t++) {
+      for (let s = 0; s < L; s++) {
+        let v = a[s];
+        if (s > 0) v = lse(v, a[s - 1]);
+        if (s > 1 && ext[s] !== 0 && ext[s] !== ext[s - 2]) v = lse(v, a[s - 2]);
+        n[s] = v === NEG ? NEG : v + lp[t * 28 + ext[s]];
+      }
+      [a, n] = [n, a];
+    }
+    return lse(a[L - 1], a[L - 2]);
+  }
+  // the ways a player might write a legal move on paper
+  function variants(san) {
+    const out = new Set();
+    const core = san.replace(/[+#]$/, ''), suffix = san.slice(core.length);
+    const add = s => { out.add(s); if (suffix) out.add(s + suffix); };
+    const forms = [core];
+    if (core.includes('=')) forms.push(core.replace('=', ''));
+    for (const f of [...forms]) {
+      if (f.includes('x')) forms.push(f.replace('x', ''));
+      const m = /^([KQRBN])([a-h]?[1-8]?)(x?[a-h][1-8])$/.exec(f);
+      if (m && m[2]) forms.push(m[1] + m[3]);
+    }
+    for (const f of forms) add(f);
+    return [...out];
+  }
+  const memo = new WeakMap();
+  function scoreMove(lp, T, san) {
+    let m = memo.get(lp); if (!m) memo.set(lp, m = new Map());
+    if (m.has(san)) return m.get(san);
+    let best = NEG;
+    for (const v of variants(san)) best = Math.max(best, ctc(lp, T, v));
+    m.set(san, best);
+    return best;
+  }
+
+  // Decode a whole game. cells[i] = {lp, T} for ply i (or null for a missing cell).
+  // locks[i] = SAN chosen by the user. Beam search so one misread doesn't derail the rest.
+  function decodeGame(cells, locks = {}, minLen = 0, beamWidth = 6, perState = 6) {
+    // game length: stop at the first cell the model reads as empty (unless the user locked a move there)
+    let n = cells.length;
+    for (let i = 0; i < cells.length; i++) {
+      const c = cells[i];
+      if (!locks[i] && (!c || greedy(c.lp, c.T) === '')) { n = i; break; }
+    }
+    n = Math.max(n, Math.min(minLen, cells.length));
+    while (n > 0 && !cells[n - 1]) n--;
+    let beam = [{ fen: new Chess().fen(), moves: [], score: 0 }];
+    for (let i = 0; i < n; i++) {
+      const next = [];
+      for (const st of beam) {
+        const ch = new Chess(st.fen);
+        const legal = ch.moves();
+        if (!legal.length) { next.push(st); continue; }
+        let cands;
+        if (locks[i] && legal.includes(locks[i])) cands = [{ san: locks[i], s: 0 }];
+        else if (!cells[i]) cands = legal.slice(0, 1).map(san => ({ san, s: -50 }));
+        else cands = legal.map(san => ({ san, s: scoreMove(cells[i].lp, cells[i].T, san) })).sort((a, b) => b.s - a.s).slice(0, perState);
+        for (const c of cands) {
+          const c2 = new Chess(st.fen); c2.move(c.san);
+          next.push({ fen: c2.fen(), moves: [...st.moves, c.san], score: st.score + c.s });
+        }
+      }
+      next.sort((a, b) => b.score - a.score);
+      beam = next.slice(0, beamWidth);
+    }
+    const best = beam[0];
+    // per-ply candidates and confidence along the chosen line
+    const plies = [], ch = new Chess();
+    for (let i = 0; i < best.moves.length; i++) {
+      const legal = ch.moves(), c = cells[i];
+      const scored = legal.map(san => ({ san, s: scoreMove(c.lp, c.T, san) })).sort((a, b) => b.s - a.s);
+      const top = scored[0].s;
+      const z = scored.reduce((acc, x) => acc + Math.exp(x.s - top), 0);
+      const cands = scored.slice(0, 6).map(x => ({ san: x.san, p: Math.exp(x.s - top) / z }));
+      const chosen = best.moves[i];
+      const pChosen = Math.exp(scoreMove(c.lp, c.T, chosen) - top) / z;
+      plies.push({ san: chosen, raw: greedy(c.lp, c.T), cands, conf: locks[i] ? 1 : pChosen, locked: !!locks[i],
+        flagged: !locks[i] && pChosen < 0.8 });
+      ch.move(chosen);
+    }
+    return { plies, length: n };
+  }
+  return { CH, logProbs, greedy, ctc, variants, scoreMove, decodeGame };
+}
+
 {
 const core = makeCore(Chess);
 window.__cmfReady = true;
@@ -637,26 +825,27 @@ class Engine {
 
 // ---------- run ----------
 let state = { running: false, stop: false, games: [], engines: [], depth: 12 };
-$('setup').addEventListener('submit', e => { e.preventDefault(); start(null); });
+$('setup').addEventListener('submit', e => { e.preventDefault(); if (tab === 'otb') startOTB(); else start(null); });
 $('pgnFile').addEventListener('change', async e => { const f = e.target.files[0]; if (f) start(await f.text()); e.target.value = ''; });
 $('stop').addEventListener('click', () => { state.stop = true; for (const en of state.engines) en.quit(); finish(true); });
 
-async function start(pgnText) {
+async function start(pgnText, otbGames) {
   if (state.running) return;
   $('err').textContent = '';
   const s = readSettings();
   if (!s.tcs.length) return void ($('err').textContent = 'Pick at least one time control.');
   if (!s.from || !s.to || s.from > s.to) return void ($('err').textContent = 'Check the dates: "From" must be on or before "To".');
-  if (!pgnText && !((s.useCC && s.userCC) || (s.useLI && s.userLI))) return void ($('err').textContent = 'Enter a Chess.com or Lichess username.');
-  if (pgnText && !(s.userCC || s.userLI)) return void ($('err').textContent = 'Enter your username first, so I know which side you played in the PGN file.');
+  if (!otbGames && !pgnText && !((s.useCC && s.userCC) || (s.useLI && s.userLI))) return void ($('err').textContent = 'Enter a Chess.com or Lichess username.');
+  if (!otbGames && pgnText && !(s.userCC || s.userLI)) return void ($('err').textContent = 'Enter your username first, so I know which side you played in the PGN file.');
   const from = parseYmd(s.from), to = parseYmd(s.to, true);
   state = { running: true, stop: false, games: [], engines: [], depth: s.depth, settings: s, t0: 0, done: 0, total: 0 };
   $('go').disabled = true; $('prog').hidden = false; $('stop').hidden = false; $('barFill').style.width = '0';
-  $('progTitle').textContent = 'Contacting Chess.com / Lichess…'; $('progText').textContent = ''; $('prog').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  $('progTitle').textContent = otbGames ? 'Preparing your OTB games…' : 'Contacting Chess.com / Lichess…'; $('progText').textContent = ''; $('prog').scrollIntoView({ behavior: 'smooth', block: 'start' });
   const status = t => { $('progTitle').textContent = t; };
   let games = [];
   try {
-    if (pgnText) games = gamesFromPgnFile(pgnText, s, from, to);
+    if (otbGames) games = otbGames.filter(g => g.end >= from && g.end <= to && s.tcs.includes(g.speed));
+    else if (pgnText) games = gamesFromPgnFile(pgnText, s, from, to);
     else {
       const errs = [];
       if (s.useCC && s.userCC) try { games.push(...await fetchChessCom(s, from, to, status)); } catch (e) { errs.push(e.message); }
@@ -667,6 +856,7 @@ async function start(pgnText) {
   games.sort((a, b) => b.end - a.end);
   games = games.slice(0, s.maxGames);
   for (const g of games) {
+    if (g.moves) continue;
     try { const p = core.parsePgn(g.pgn); g.moves = p.moves; g.clocks = p.clocks; g.base = core.baseSeconds(g.tc); if (!g.opening) g.opening = p.headers.Opening || null; }
     catch (e) { g.moves = []; }
   }
@@ -674,13 +864,13 @@ async function start(pgnText) {
   state.games = games;
   if (!games.length) {
     $('prog').hidden = true; $('go').disabled = false; state.running = false;
-    if (!$('err').textContent) $('err').textContent = 'No games matched those settings. Try a longer period, more time controls, or untick "Rated games only".';
+    if (!$('err').textContent) $('err').textContent = otbGames ? 'No saved OTB games match that period and those time controls (games need at least 4 of your moves).' : 'No games matched those settings. Try a longer period, more time controls, or untick "Rated games only".';
     $('err').scrollIntoView({ behavior: 'smooth', block: 'center' });
     return;
   }
   // cached results first
   const queue = [];
-  for (const g of games) { const c = store.get(`cmf:a2:${g.id}:${s.depth}`); if (c) g.analysis = c; else { queue.push(g); state.total += g.moves.filter(m => m.color === g.color).length; } }
+  for (const g of games) { const c = g.row?.analysis?.[s.depth] || store.get(`cmf:a2:${g.id}:${s.depth}`); if (c) g.analysis = c; else { queue.push(g); state.total += g.moves.filter(m => m.color === g.color).length; } }
   renderReport();
   if (!queue.length) return finish(false);
   status('Loading the Stockfish engine…');
@@ -719,6 +909,7 @@ async function start(pgnText) {
       if (state.stop) return;
       g.analysis = core.analyseGame({ moves: g.moves, clocks: g.clocks, base: g.base, color: g.color }, evals);
       store.set(`cmf:a2:${g.id}:${s.depth}`, g.analysis);
+      if (g.row) saveAnalysis(g.row, s.depth, g.analysis);
       tick(); renderReport();
     }
   };
@@ -821,6 +1012,564 @@ function reportText(R) {
   for (const e of worst) L.push(`- ${fmtDate(e.game.end)} vs ${e.game.opp}: move ${e.move} ${e.san} (best ${e.best}) - ${core.THEMES[e.theme].name}${e.game.url ? ' - ' + e.game.url : ''}`);
   return L.join('\n');
 }
+// ================= OTB games: storage, import, scoresheet reader =================
+const ocr = makeOCR(Chess);
+const SUPA_URL = '', SUPA_KEY = '';           // filled in once the Supabase project exists
+const ORT_DIR = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/';
+const MODEL_URL = 'https://huggingface.co/GerhardTrippen/chess-ocr-bilstm/resolve/main/chess_ocr.onnx';
+const TCS = [['5400+30', '90 min + 30 s'], ['3600+30', '60 min + 30 s'], ['3600', '60 min'], ['2700+15', '45 min + 15 s'], ['1800', '30 min'],
+  ['1500+10', '25 min + 10 s'], ['900+10', '15 min + 10 s'], ['600+5', '10 min + 5 s'], ['300+3', '5 min + 3 s'], ['-', 'No clock / not sure']];
+const tcLabel = tc => { if (!tc || tc === '-') return 'No clock'; const f = TCS.find(t => t[0] === tc); if (f) return f[1];
+  const [b, i] = tc.split('+').map(Number); return `${Math.round(b / 60)} min${i ? ` + ${i} s` : ''}`; };
+const otbSpeed = tc => !tc || tc === '-' ? 'classical' : speedOf(tc);
+const uuid = () => (globalThis.crypto && crypto.randomUUID) ? crypto.randomUUID() : 'l' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+const today = () => ymd(new Date());
+
+// ---------- modal ----------
+function modal(html) {
+  $('sheet').innerHTML = html; $('modal').hidden = false; document.documentElement.style.overflow = 'hidden';
+  for (const b of $('sheet').querySelectorAll('[data-close]')) b.onclick = closeModal;
+  $('modal').scrollTop = 0;
+}
+function closeModal() { $('modal').hidden = true; $('sheet').innerHTML = ''; document.documentElement.style.overflow = ''; }
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('modal').hidden) closeModal(); });
+function confirmBox(title, text, okLabel, onOk) {
+  modal(`<h2>${esc(title)}</h2><p>${esc(text)}</p><div class="actions"><button class="btn pri" id="cOk" type="button">${esc(okLabel)}</button><button class="btn" data-close type="button">Cancel</button></div>`);
+  $('cOk').onclick = () => { closeModal(); onOk(); };
+}
+
+// ---------- tabs ----------
+let tab = store.get('ci:tab') === 'otb' ? 'otb' : 'online';
+function chipState() { return [...$('tcs').children].filter(b => b.getAttribute('aria-pressed') === 'true').map(b => b.dataset.tc); }
+function setChips(list) { for (const b of $('tcs').children) b.setAttribute('aria-pressed', list.includes(b.dataset.tc)); }
+function setTab(t, first) {
+  if (!first && t !== tab) store.set('ci:tcs:' + tab, chipState());
+  tab = t; store.set('ci:tab', t);
+  $('tabOnline').setAttribute('aria-selected', t === 'online'); $('tabOTB').setAttribute('aria-selected', t === 'otb');
+  $('onlinePanel').hidden = t !== 'online'; $('ratedRow').hidden = t !== 'online'; $('pgnLabel').hidden = t !== 'online';
+  $('otbPanel').hidden = t !== 'otb'; $('library').hidden = t !== 'otb';
+  $('go').textContent = t === 'otb' ? 'Analyse my OTB games' : 'Fetch and analyse';
+  const savedTcs = store.get('ci:tcs:' + t);
+  if (!first || savedTcs) setChips(savedTcs || (t === 'otb' ? ['classical', 'rapid', 'blitz'] : ['blitz', 'rapid']));
+  $('err').textContent = '';
+  if (t === 'otb') loadOTB();
+}
+$('tabOnline').onclick = () => setTab('online');
+$('tabOTB').onclick = () => setTab('otb');
+$('otbName').value = store.get('ci:otbName') || '';
+$('otbName').addEventListener('input', () => store.set('ci:otbName', $('otbName').value.trim()));
+const myName = () => ($('otbName').value || '').trim().toLowerCase();
+function guessColor(white, black) {
+  const n = myName(); if (!n) return null;
+  const w = (white || '').toLowerCase(), b = (black || '').toLowerCase();
+  const hit = x => x && (x.includes(n) || n.includes(x) || n.split(/\s+/).some(p => p.length > 2 && x.includes(p)));
+  return hit(w) && !hit(b) ? 'w' : hit(b) && !hit(w) ? 'b' : null;
+}
+
+// ---------- storage: Supabase when signed in, otherwise this device ----------
+const otb = { rows: [], client: null, user: null, loaded: false };
+const localRows = () => store.get('ci:otb') || [];
+const putLocal = rows => { store.set('ci:otb', rows); };
+const COLS = ['played_on', 'event', 'round', 'white', 'black', 'my_color', 'result', 'time_control', 'speed', 'opening', 'pgn', 'source', 'analysis'];
+const pick = r => Object.fromEntries(COLS.map(k => [k, r[k] ?? null]));
+async function cloud() {
+  if (!SUPA_URL || !SUPA_KEY) return null;
+  if (!otb.client) { const m = await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm'); otb.client = m.createClient(SUPA_URL, SUPA_KEY); }
+  return otb.client;
+}
+async function loadOTB() {
+  try {
+    if (otb.user) {
+      const { data, error } = await otb.client.from('otb_games').select('*').order('played_on', { ascending: false, nullsFirst: false });
+      if (error) throw error; otb.rows = data;
+    } else otb.rows = localRows();
+  } catch (e) { $('err').textContent = 'Could not load your games from the cloud (' + e.message + '). Showing the games saved on this device.'; otb.rows = localRows(); }
+  otb.rows.sort((a, b) => String(b.played_on || '').localeCompare(String(a.played_on || '')));
+  otb.loaded = true; renderLibrary(); renderAccount();
+}
+async function saveRow(r) {
+  const now = new Date().toISOString();
+  if (otb.user) {
+    const body = { ...pick(r), updated_at: now };
+    const q = r.id && !String(r.id).startsWith('l') ? otb.client.from('otb_games').update(body).eq('id', r.id) : otb.client.from('otb_games').insert(body);
+    const { data, error } = await q.select().single(); if (error) throw error;
+    const i = otb.rows.findIndex(x => x.id === data.id); if (i >= 0) otb.rows[i] = data; else otb.rows.unshift(data);
+    return data;
+  }
+  const rows = localRows(), row = { ...r, updated_at: now };
+  if (!row.id) { row.id = uuid(); row.created_at = now; rows.unshift(row); }
+  else { const i = rows.findIndex(x => x.id === row.id); if (i >= 0) rows[i] = row; else rows.unshift(row); }
+  putLocal(rows); otb.rows = rows; return row;
+}
+async function deleteRow(id) {
+  if (otb.user) { const { error } = await otb.client.from('otb_games').delete().eq('id', id); if (error) throw error; otb.rows = otb.rows.filter(r => r.id !== id); }
+  else { otb.rows = localRows().filter(r => r.id !== id); putLocal(otb.rows); }
+}
+let saveChain = Promise.resolve();
+function saveAnalysis(row, depth, a) {
+  row.analysis = { ...(row.analysis || {}), [depth]: a };
+  saveChain = saveChain.then(() => saveRow(row)).catch(() => {});
+}
+async function initAuth() {
+  let c = null; try { c = await cloud(); } catch (e) {}
+  if (c) {
+    const { data } = await c.auth.getSession(); otb.user = data.session?.user || null;
+    c.auth.onAuthStateChange((_e, sess) => { const had = !!otb.user; otb.user = sess?.user || null; if (had !== !!otb.user) loadOTB(); else renderAccount(); });
+  }
+  if (tab === 'otb') loadOTB(); else renderAccount();
+}
+function renderAccount() {
+  const n = otb.rows.length, el = $('acct'), games = `${n} game${n === 1 ? '' : 's'}`;
+  if (!SUPA_URL) el.innerHTML = `${games} saved on this device. Cloud sync isn't switched on yet, so use Export backup to copy games to another device.`;
+  else if (otb.user) el.innerHTML = `Signed in as <b>${esc(otb.user.email)}</b> · ${games} in your cloud database. <button type="button" id="signOut">Sign out</button>`;
+  else el.innerHTML = `${games} saved on this device. <button type="button" id="signIn">Sign in</button> to keep them in your cloud database (invite only).`;
+  if ($('signOut')) $('signOut').onclick = async () => { await otb.client.auth.signOut(); };
+  if ($('signIn')) $('signIn').onclick = openSignIn;
+  $('btnUpload').hidden = !(otb.user && localRows().length);
+}
+function openSignIn() {
+  modal(`<button class="x" data-close aria-label="Close">×</button><h2>Sign in</h2>
+   <p class="mut">Enter the email address you were invited with. We'll email you a sign-in link; open it on this device.</p>
+   <label class="f" for="siEmail">Email</label><input class="inp" id="siEmail" type="email" autocomplete="email" inputmode="email">
+   <div class="actions" style="margin-top:12px"><button class="btn pri" id="siGo" type="button">Email me a sign-in link</button></div><p class="err" id="siMsg"></p>`);
+  $('siGo').onclick = async () => {
+    const email = $('siEmail').value.trim(); if (!/.+@.+\..+/.test(email)) return void ($('siMsg').textContent = 'Enter a valid email address.');
+    $('siGo').disabled = true;
+    const { error } = await otb.client.auth.signInWithOtp({ email, options: { shouldCreateUser: false, emailRedirectTo: location.href.split('#')[0] } });
+    $('siGo').disabled = false;
+    if (error) $('siMsg').textContent = /signup|not allowed|not found/i.test(error.message) ? 'That email hasn\'t been invited yet. Ask Reuben for an invite.' : 'Couldn\'t send the link: ' + error.message;
+    else { $('siMsg').style.color = 'var(--ok)'; $('siMsg').textContent = 'Check your email and tap the link. You can close this window.'; }
+  };
+}
+$('btnUpload').onclick = async () => {
+  const rows = localRows(); let ok = 0;
+  for (const r of rows) { try { await saveRow({ ...r, id: null }); ok++; putLocal(localRows().filter(x => x.id !== r.id)); } catch (e) { $('err').textContent = 'Upload stopped: ' + e.message; break; } }
+  await loadOTB(); $('libInfo').textContent = `Uploaded ${ok} game${ok === 1 ? '' : 's'}. ` + $('libInfo').textContent;
+};
+
+// ---------- library ----------
+function renderLibrary() {
+  const rows = otb.rows;
+  $('libInfo').textContent = rows.length ? `${rows.length} game${rows.length === 1 ? '' : 's'} saved. "Analyse my OTB games" above uses the period and time controls you've picked.`
+    : 'No OTB games yet. Use "Scan a scoresheet" or "Add PGN or moves" above to add your first one.';
+  $('libTable').innerHTML = !rows.length ? '' : `<thead><tr><th>Date</th><th>White</th><th>Black</th><th>Result</th><th>Time control</th><th>Analysed</th><th>Edit</th></tr></thead><tbody>${rows.map(r =>
+    `<tr><td>${esc(r.played_on || '')}</td><td class="op">${esc(r.white || '?')}</td><td class="op">${esc(r.black || '?')}</td><td>${esc((r.result || '').replace('1/2-1/2', '½–½'))}</td>
+     <td>${esc(tcLabel(r.time_control))}</td><td>${r.analysis && Object.keys(r.analysis).length ? '<span class="tag2 ok">Yes</span>' : '<span class="tag2">Not yet</span>'}</td>
+     <td><button type="button" class="mini" data-edit="${esc(r.id)}">Edit</button> <button type="button" class="mini del" data-del="${esc(r.id)}">Delete</button></td></tr>`).join('')}</tbody>`;
+}
+$('libTable').addEventListener('click', e => {
+  const ed = e.target.closest('[data-edit]'), del = e.target.closest('[data-del]');
+  if (ed) { const r = otb.rows.find(x => String(x.id) === ed.dataset.edit); if (r) detailsForm(rowToForm(r)); }
+  if (del) { const r = otb.rows.find(x => String(x.id) === del.dataset.del); if (r) confirmBox('Delete this game?', `${r.white || '?'} vs ${r.black || '?'}${r.played_on ? ', ' + r.played_on : ''}. This can't be undone.`, 'Delete', async () => { try { await deleteRow(r.id); renderLibrary(); renderAccount(); } catch (err) { $('err').textContent = 'Couldn\'t delete: ' + err.message; } }); }
+});
+$('btnExport').onclick = () => {
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify({ app: 'chess-insight', version: 1, games: otb.rows }, null, 1)], { type: 'application/json' }));
+  a.download = `chess-insight-otb-games-${today()}.json`; document.body.appendChild(a); a.click(); a.remove();
+};
+$('backupFile').addEventListener('change', async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  try {
+    const data = JSON.parse(await f.text()), list = Array.isArray(data) ? data : data.games || [];
+    const have = new Set(otb.rows.map(r => (r.played_on || '') + '|' + r.pgn));
+    let n = 0; for (const r of list) { if (!r.pgn || have.has((r.played_on || '') + '|' + r.pgn)) continue; await saveRow({ ...r, id: null }); n++; }
+    await loadOTB(); $('libInfo').textContent = `Imported ${n} new game${n === 1 ? '' : 's'}. ` + $('libInfo').textContent;
+  } catch (err) { $('err').textContent = 'That file isn\'t a Chess Insight backup (' + err.message + ').'; }
+});
+
+// ---------- turning saved rows into games for the analyser ----------
+function gameFromRow(r) {
+  try {
+    const p = core.parsePgn(r.pgn), color = r.my_color || 'w';
+    const result = r.result === '1-0' ? (color === 'w' ? 'win' : 'loss') : r.result === '0-1' ? (color === 'b' ? 'win' : 'loss') : 'draw';
+    return { id: 'otb:' + r.id, row: r, site: 'OTB', url: null, end: r.played_on ? parseYmd(r.played_on) : new Date(r.created_at || Date.now()),
+      speed: r.speed || otbSpeed(r.time_control), tc: r.time_control || '-', color, result, opp: (color === 'w' ? r.black : r.white) || '?',
+      opening: r.opening || p.headers.Opening || null, pgn: r.pgn, moves: p.moves, clocks: p.clocks, base: core.baseSeconds(r.time_control) };
+  } catch (e) { return null; }
+}
+async function startOTB() {
+  if (!otb.loaded) await loadOTB();
+  const games = otb.rows.map(gameFromRow).filter(Boolean);
+  if (!games.length) { $('err').textContent = 'No OTB games saved yet. Scan a scoresheet or add a PGN first.'; return; }
+  start(null, games);
+}
+
+// ---------- opening names (lichess-org/chess-openings, CC0) ----------
+let OPEN = null;
+async function openingName(sans) {
+  if (!OPEN) {
+    OPEN = new Map();
+    const parts = await Promise.all([...'abcde'].map(l => tfetch(`https://cdn.jsdelivr.net/gh/lichess-org/chess-openings@master/${l}.tsv`).then(r => r.ok ? r.text() : '').catch(() => '')));
+    for (const t of parts) for (const line of t.split('\n').slice(1)) { const [, name, pgn] = line.split('\t'); if (pgn) OPEN.set(pgn.replace(/\d+\.(\.\.)?\s*/g, '').trim(), name); }
+  }
+  let best = null; for (let i = 1; i <= Math.min(sans.length, 36); i++) { const k = sans.slice(0, i).join(' '); if (OPEN.has(k)) best = OPEN.get(k); }
+  return best;
+}
+
+// ---------- PGN helpers ----------
+const movetextFrom = sans => sans.map((m, i) => (i % 2 ? '' : (i / 2 + 1) + '. ') + m).join(' ');
+function cleanMovetext(t) { return String(t || '').replace(/\[[^\]]*\]/g, ' ').replace(/\{[^}]*\}/g, ' ').replace(/\b(1-0|0-1|1\/2-1\/2|½-½|\*)\s*$/,'').replace(/\s+/g, ' ').trim(); }
+function parseMoves(text) { const c = new Chess(); c.loadPgn(cleanMovetext(text) || ''); return c.history(); }
+function buildPgn(f, sans) {
+  const h = { Event: f.event || 'OTB game', Site: '?', Date: (f.played_on || '????-??-??').replace(/-/g, '.'), Round: f.round || '-', White: f.white || '?', Black: f.black || '?', Result: f.result || '*', TimeControl: f.time_control || '-' };
+  if (f.opening) h.Opening = f.opening;
+  return Object.entries(h).map(([k, v]) => `[${k} "${String(v).replace(/["\\]/g, '')}"]`).join('\n') + '\n\n' + movetextFrom(sans) + ' ' + (f.result || '*') + '\n';
+}
+function rowToForm(r) {
+  let sans = []; try { sans = parseMoves(r.pgn); } catch (e) {}
+  return { id: r.id, played_on: r.played_on || '', event: r.event || '', round: r.round || '', white: r.white || '', black: r.black || '', my_color: r.my_color || 'w',
+    result: r.result || '', time_control: r.time_control || '', sans, source: r.source || 'pgn', analysis: r.analysis || null, opening: r.opening || null };
+}
+function splitPgn(text) {
+  const t = text.replace(/\r/g, '').trim(); if (!t) return [];
+  if (!/^\s*\[/m.test(t)) return [t];
+  return t.split(/\n\s*\n(?=\s*\[Event )/).map(x => x.trim()).filter(Boolean);
+}
+function tcSelect(id, val) {
+  const known = TCS.some(t => t[0] === val);
+  return `<select class="inp" id="${id}">${TCS.map(([v, l]) => `<option value="${v}"${v === val ? ' selected' : ''}>${l}</option>`).join('')}
+   <option value="custom"${val && !known ? ' selected' : ''}>Other…</option></select>
+   <div class="row" id="${id}C" style="margin:8px 0 0"${val && !known ? '' : ' hidden'}>
+    <div><label class="f" for="${id}M">Minutes</label><input class="inp" id="${id}M" type="number" min="1" inputmode="numeric" value="${val && !known ? Math.round(parseInt(val, 10) / 60) : ''}"></div>
+    <div><label class="f" for="${id}I">Increment (s)</label><input class="inp" id="${id}I" type="number" min="0" inputmode="numeric" value="${val && !known ? (val.split('+')[1] || 0) : '0'}"></div></div>`;
+}
+function wireTc(id) { $(id).onchange = () => { $(id + 'C').hidden = $(id).value !== 'custom'; }; }
+function readTc(id) {
+  const v = $(id).value; if (v !== 'custom') return v;
+  const m = +$(id + 'M').value, i = +$(id + 'I').value || 0; if (!(m > 0)) return null;
+  return m * 60 + (i ? '+' + i : '');
+}
+
+// ---------- game details form (new game or edit) ----------
+function detailsForm(f, after) {
+  if (!f.time_control && !f.id) f.time_control = store.get('ci:lastTc') || '';
+  const guess = guessColor(f.white, f.black); if (!f.id && guess) f.my_color = guess;
+  modal(`<button class="x" data-close aria-label="Close">×</button><h2>${f.id ? 'Edit game' : 'Game details'}</h2>
+   <p class="mut small">${f.sans.length} half-moves${f.source === 'scoresheet' ? ' read from your scoresheet' : ''}. The time control is used to group games in your reports.</p>
+   <div class="row"><div><label class="f" for="dDate">Date played</label><input class="inp" type="date" id="dDate" value="${esc(f.played_on || today())}"></div>
+    <div><label class="f" for="dTc">Time control</label>${tcSelect('dTc', f.time_control)}</div></div>
+   <div class="row"><div><label class="f" for="dWhite">White</label><input class="inp" id="dWhite" value="${esc(f.white)}"></div>
+    <div><label class="f" for="dBlack">Black</label><input class="inp" id="dBlack" value="${esc(f.black)}"></div></div>
+   <div class="row"><div><label class="f">I played</label><div class="chips" id="dColor"><button type="button" class="chip" data-c="w" aria-pressed="${f.my_color !== 'b'}">White</button><button type="button" class="chip" data-c="b" aria-pressed="${f.my_color === 'b'}">Black</button></div></div>
+    <div><label class="f" for="dRes">Result</label><select class="inp" id="dRes"><option value="">Choose…</option>${[['1-0', 'White won (1–0)'], ['1/2-1/2', 'Draw (½–½)'], ['0-1', 'Black won (0–1)']].map(([v, l]) => `<option value="${v}"${f.result === v ? ' selected' : ''}>${l}</option>`).join('')}</select></div></div>
+   <div class="row"><div><label class="f" for="dEvent">Event</label><input class="inp" id="dEvent" value="${esc(f.event)}" placeholder="e.g. Club championship"></div>
+    <div><label class="f" for="dRound">Round</label><input class="inp" id="dRound" value="${esc(f.round)}"></div></div>
+   <label class="f" for="dMoves">Moves</label><textarea class="inp" id="dMoves" spellcheck="false" autocapitalize="off" autocorrect="off">${esc(movetextFrom(f.sans))}</textarea>
+   <p class="err" id="dErr"></p>
+   <div class="actions"><button class="btn pri" id="dSave" type="button">${f.id ? 'Save changes' : 'Save game'}</button><button class="btn" data-close type="button">Cancel</button></div>`);
+  wireTc('dTc');
+  $('dColor').onclick = e => { const b = e.target.closest('[data-c]'); if (!b) return; for (const x of $('dColor').children) x.setAttribute('aria-pressed', x === b); };
+  $('dSave').onclick = async () => {
+    const err = m => { $('dErr').textContent = m; };
+    let sans; try { sans = parseMoves($('dMoves').value); } catch (e) { return err('There\'s a problem in the moves: ' + e.message.replace('Invalid move in PGN: ', 'this move isn\'t legal: ')); }
+    if (sans.length < 2) return err('Add the game\'s moves first.');
+    const tc = readTc('dTc'); if (!tc) return err('Enter the minutes for the time control.');
+    const res = $('dRes').value; if (!res) return err('Choose the result.');
+    const g = { ...f, played_on: $('dDate').value || null, white: $('dWhite').value.trim(), black: $('dBlack').value.trim(), result: res, time_control: tc,
+      event: $('dEvent').value.trim(), round: $('dRound').value.trim(), my_color: $('dColor').querySelector('[aria-pressed=true]').dataset.c };
+    $('dSave').disabled = true; err('');
+    try {
+      const movesChanged = !f.id || movetextFrom(sans) !== movetextFrom(f.sans);
+      const opening = movesChanged ? (await openingName(sans).catch(() => null)) || f.opening : f.opening;
+      const row = { id: f.id || null, played_on: g.played_on, event: g.event, round: g.round, white: g.white, black: g.black, my_color: g.my_color, result: g.result,
+        time_control: tc, speed: otbSpeed(tc), opening, source: f.source || 'pgn', pgn: buildPgn({ ...g, opening }, sans), analysis: movesChanged ? null : f.analysis };
+      store.set('ci:lastTc', tc);
+      await saveRow(row); closeModal(); renderLibrary(); renderAccount(); if (after) after();
+    } catch (e) { $('dSave').disabled = false; err('Couldn\'t save: ' + e.message); }
+  };
+}
+
+// ---------- add PGN or typed moves ----------
+function openImport() {
+  modal(`<button class="x" data-close aria-label="Close">×</button><h2>Add PGN or moves</h2>
+   <p class="mut small">Paste a PGN (one or many games), type the moves like <i>1. e4 e5 2. Nf3 Nc6</i>, or choose a .pgn file.</p>
+   <textarea class="inp" id="iText" spellcheck="false" autocapitalize="off" autocorrect="off" placeholder="1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 …"></textarea>
+   <div class="actions" style="margin-top:10px"><label class="btn" style="display:inline-flex;align-items:center;justify-content:center">Choose a PGN file<input type="file" id="iFile" accept=".pgn,.txt" hidden></label>
+    <button class="btn pri" id="iNext" type="button">Next</button></div><p class="err" id="iErr"></p>`);
+  $('iFile').onchange = async e => { const fl = e.target.files[0]; if (fl) $('iText').value = await fl.text(); };
+  $('iNext').onclick = () => {
+    const chunks = splitPgn($('iText').value); if (!chunks.length) return void ($('iErr').textContent = 'Paste some moves or choose a file first.');
+    const games = [], bad = [];
+    chunks.forEach((ch, k) => { try { const c = new Chess(); c.loadPgn(ch.includes('[') ? ch : cleanMovetext(ch)); const h = c.header(), sans = c.history();
+      if (sans.length < 2) throw new Error('no moves'); games.push({ h, sans }); } catch (e) { bad.push(`game ${k + 1}: ${e.message.replace('Invalid move in PGN: ', 'illegal move ')}`); } });
+    if (!games.length) return void ($('iErr').textContent = 'Couldn\'t read any games. ' + bad.slice(0, 3).join('; '));
+    const toForm = ({ h, sans }) => ({ id: null, played_on: /^\d{4}\.\d\d\.\d\d$/.test(h.Date || '') ? h.Date.replace(/\./g, '-') : '', event: h.Event && h.Event !== '?' ? h.Event : '',
+      round: h.Round && h.Round !== '?' && h.Round !== '-' ? h.Round : '', white: h.White && h.White !== '?' ? h.White : '', black: h.Black && h.Black !== '?' ? h.Black : '',
+      my_color: guessColor(h.White, h.Black) || 'w', result: ['1-0', '0-1', '1/2-1/2'].includes(h.Result) ? h.Result : '', time_control: h.TimeControl && h.TimeControl !== '?' ? h.TimeControl : '',
+      sans, source: 'pgn', opening: h.Opening || null });
+    if (games.length === 1) return detailsForm(toForm(games[0]));
+    bulkImport(games.map(toForm), bad);
+  };
+}
+function bulkImport(forms, bad) {
+  const tcs = [...new Set(forms.map(f => f.time_control).filter(Boolean))];
+  modal(`<button class="x" data-close aria-label="Close">×</button><h2>Add ${forms.length} games</h2>
+   ${bad.length ? `<p class="err">${bad.length} game${bad.length > 1 ? 's' : ''} couldn't be read and will be skipped (${esc(bad.slice(0, 2).join('; '))}).</p>` : ''}
+   <label class="f" for="bTc">Time control for these games</label>${tcSelect('bTc', tcs.length === 1 ? tcs[0] : '')}
+   <p class="mut small">${tcs.length > 1 ? 'The files list different time controls; the one you choose here is used only for games that don\'t list one.' : ''} Check which colour you played in each game:</p>
+   <div class="scroll"><table><thead><tr><th>Date</th><th>White</th><th>Black</th><th>Result</th><th>I played</th></tr></thead><tbody>${forms.map((f, i) =>
+     `<tr><td>${esc(f.played_on || '–')}</td><td>${esc(f.white || '?')}</td><td>${esc(f.black || '?')}</td><td>${esc(f.result || '–')}</td>
+      <td><select class="inp" data-i="${i}" style="min-height:36px;width:auto"><option value="w"${f.my_color === 'w' ? ' selected' : ''}>White</option><option value="b"${f.my_color === 'b' ? ' selected' : ''}>Black</option></select></td></tr>`).join('')}</tbody></table></div>
+   <p class="err" id="bErr"></p><div class="actions"><button class="btn pri" id="bSave" type="button">Save ${forms.length} games</button><button class="btn" data-close type="button">Cancel</button></div>`);
+  wireTc('bTc');
+  $('bSave').onclick = async () => {
+    const tc = readTc('bTc'); if (!tc) return void ($('bErr').textContent = 'Enter the minutes for the time control.');
+    for (const s of $('sheet').querySelectorAll('select[data-i]')) forms[+s.dataset.i].my_color = s.value;
+    $('bSave').disabled = true; let n = 0;
+    try {
+      for (const f of forms) {
+        const t = tcs.length > 1 && f.time_control ? f.time_control : tc, opening = f.opening || await openingName(f.sans).catch(() => null);
+        await saveRow({ id: null, played_on: f.played_on || null, event: f.event, round: f.round, white: f.white, black: f.black, my_color: f.my_color, result: f.result || '1/2-1/2',
+          time_control: t, speed: otbSpeed(t), opening, source: 'pgn', pgn: buildPgn({ ...f, time_control: t, opening }, f.sans), analysis: null });
+        n++; $('bSave').textContent = `Saving… ${n}/${forms.length}`;
+      }
+      closeModal(); renderLibrary(); renderAccount();
+    } catch (e) { $('bErr').textContent = `Saved ${n}, then stopped: ${e.message}`; $('bSave').disabled = false; }
+  };
+}
+$('btnImport').onclick = openImport;
+
+// ---------- scoresheet reader ----------
+const scan = { work: null, W: 0, H: 0, gray: null, blocks: [], rows: 30, nBlocks: 2, split: 0.5, cells: [], thumbs: [], locks: {}, minLen: 0, cur: 0, sess: null, drag: null };
+function loadScript(src) { return new Promise((res, rej) => { if (document.querySelector(`script[src="${src}"]`)) return res(); const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = () => rej(new Error('couldn\'t load ' + src)); document.head.appendChild(s); }); }
+async function fetchWithProgress(url, onProg) {
+  const r = await fetch(url); if (!r.ok) throw new Error('download failed (HTTP ' + r.status + ')');
+  const total = +r.headers.get('content-length') || 41e6; if (!r.body) return r;
+  const reader = r.body.getReader(), parts = []; let got = 0;
+  for (;;) { const { done, value } = await reader.read(); if (done) break; parts.push(value); got += value.length; onProg && onProg(Math.min(1, got / total)); }
+  return new Response(new Blob(parts), { headers: { 'content-type': 'application/octet-stream' } });
+}
+async function getModel(onProg) {
+  if (scan.sess) return scan.sess;
+  await loadScript(ORT_DIR + 'ort.min.js');
+  ort.env.wasm.wasmPaths = ORT_DIR; ort.env.wasm.numThreads = 1;
+  let buf;
+  try {
+    const c = await caches.open('ci-scoresheet-model-v1'); let r = await c.match(MODEL_URL);
+    if (!r) { r = await fetchWithProgress(MODEL_URL, onProg); await c.put(MODEL_URL, r.clone()); }
+    buf = await r.arrayBuffer();
+  } catch (e) { buf = await (await fetchWithProgress(MODEL_URL, onProg)).arrayBuffer(); }
+  scan.sess = await ort.InferenceSession.create(buf);
+  return scan.sess;
+}
+function openScan() {
+  modal(`<button class="x" data-close aria-label="Close">×</button><h2>Scan a scoresheet</h2><p class="steps">Step 1 of 3 · Photo</p>
+   <p>Lay the sheet flat in good light and take the photo straight on, so the moves fill most of the picture. Clear writing in separate boxes reads best.</p>
+   <div class="actions"><label class="btn pri" style="display:inline-flex;align-items:center;justify-content:center">Take or choose a photo<input type="file" accept="image/*" id="scanFile" hidden></label></div>
+   <p class="mut small">The photo stays on your device. The first scan downloads the 41 MB handwriting model once (open-source model by Gerhard Trippen, MIT licence).</p><p class="err" id="scanErr"></p>`);
+  $('scanFile').onchange = e => { const f = e.target.files[0]; if (f) loadScanImage(f); };
+}
+function loadScanImage(file) {
+  const img = new Image(), url = URL.createObjectURL(file);
+  img.onload = () => {
+    const k = Math.min(1, 2200 / Math.max(img.naturalWidth, img.naturalHeight));
+    const W = Math.round(img.naturalWidth * k), H = Math.round(img.naturalHeight * k);
+    const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d'); g.drawImage(img, 0, 0, W, H);
+    const d = g.getImageData(0, 0, W, H).data, gray = new Uint8ClampedArray(W * H);
+    for (let i = 0; i < W * H; i++) gray[i] = (d[i * 4] * 0.299 + d[i * 4 + 1] * 0.587 + d[i * 4 + 2] * 0.114);
+    URL.revokeObjectURL(url);
+    Object.assign(scan, { work: c, W, H, gray, locks: {}, minLen: 0, cur: 0 });
+    scan.rows = store.get('ci:scan:rows') || 30; scan.nBlocks = store.get('ci:scan:blocks') || 2; scan.split = store.get('ci:scan:split') || 0.5;
+    scan.blocks = store.get('ci:scan:quads') || defaultBlocks(scan.nBlocks);
+    stepGrid();
+  };
+  img.onerror = () => { $('scanErr').textContent = 'That photo couldn\'t be opened. Try a JPEG or PNG.'; };
+  img.src = url;
+}
+function defaultBlocks(n) { // stored as fractions of the image size
+  const out = [], w = 0.84 / n;
+  for (let b = 0; b < n; b++) { const x0 = 0.08 + b * w + w * 0.18, x1 = 0.08 + (b + 1) * w - 0.02; out.push([[x0, 0.16], [x1, 0.16], [x1, 0.94], [x0, 0.94]]); }
+  return out;
+}
+function homog(q) { // unit square -> quad (TL, TR, BR, BL)
+  const [[x0, y0], [x1, y1], [x2, y2], [x3, y3]] = q;
+  const dx1 = x1 - x2, dx2 = x3 - x2, dy1 = y1 - y2, dy2 = y3 - y2, sx = x0 - x1 + x2 - x3, sy = y0 - y1 + y2 - y3;
+  let g = 0, h = 0; const den = dx1 * dy2 - dx2 * dy1;
+  if (Math.abs(den) > 1e-12 && (Math.abs(sx) > 1e-9 || Math.abs(sy) > 1e-9)) { g = (sx * dy2 - dx2 * sy) / den; h = (dx1 * sy - sx * dy1) / den; }
+  const a = x1 - x0 + g * x1, b = x3 - x0 + h * x3, d = y1 - y0 + g * y1, e = y3 - y0 + h * y3;
+  return (u, v) => { const w = g * u + h * v + 1; return [(a * u + b * v + x0) / w, (d * u + e * v + y0) / w]; };
+}
+const px = q => q.map(([x, y]) => [x * scan.W, y * scan.H]);
+function stepGrid() {
+  modal(`<button class="x" data-close aria-label="Close">×</button><h2>Scan a scoresheet</h2><p class="steps">Step 2 of 3 · Mark the moves</p>
+   <p class="small" style="margin-top:0">Drag the corner dots so each green box covers one column of moves, <b>White and Black only, not the move numbers</b>. Line the thin lines up with the rows on the sheet. Drag inside a box to move it.</p>
+   <div class="ctl">
+    <div><label class="f" for="gBlocks">Move columns on the sheet</label><select class="inp" id="gBlocks">${[1, 2, 3, 4].map(n => `<option${n === scan.nBlocks ? ' selected' : ''}>${n}</option>`).join('')}</select></div>
+    <div><label class="f" for="gRows">Moves in each column</label><input class="inp" id="gRows" type="number" min="5" max="60" inputmode="numeric" value="${scan.rows}"></div>
+    <div><label class="f" for="gSplit">White | Black split</label><input id="gSplit" type="range" min="30" max="70" value="${Math.round(scan.split * 100)}" style="width:100%;min-height:42px;accent-color:var(--green2)"></div>
+   </div>
+   <div class="scanwrap"><canvas id="gCan"></canvas></div>
+   <p class="err" id="gErr"></p>
+   <div class="actions"><button class="btn pri" id="gRead" type="button">Read the moves</button><button class="btn" id="gBack" type="button">New photo</button></div>`);
+  const can = $('gCan'); can.width = scan.W; can.height = scan.H;
+  const redraw = () => drawGrid(can);
+  $('gBlocks').onchange = () => { scan.nBlocks = +$('gBlocks').value; scan.blocks = defaultBlocks(scan.nBlocks); redraw(); };
+  $('gRows').oninput = () => { const v = +$('gRows').value; if (v >= 5 && v <= 60) { scan.rows = v; redraw(); } };
+  $('gSplit').oninput = () => { scan.split = +$('gSplit').value / 100; redraw(); };
+  $('gBack').onclick = openScan;
+  $('gRead').onclick = () => { store.set('ci:scan:rows', scan.rows); store.set('ci:scan:blocks', scan.nBlocks); store.set('ci:scan:split', scan.split); store.set('ci:scan:quads', scan.blocks); readSheet(); };
+  const pos = e => { const r = can.getBoundingClientRect(); return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height, scan.W / r.width]; };
+  can.onpointerdown = e => {
+    const [fx, fy, k] = pos(e), hit = 34 * k; let best = null;
+    scan.blocks.forEach((q, b) => q.forEach(([x, y], i) => { const d = Math.hypot((x - fx) * scan.W, (y - fy) * scan.H); if (d < hit && (!best || d < best.d)) best = { b, i, d }; }));
+    if (!best) { const b = scan.blocks.findIndex(q => inQuad(q, fx, fy)); if (b >= 0) best = { b, i: -1, fx, fy }; }
+    if (!best) return;
+    scan.drag = best; can.setPointerCapture(e.pointerId); e.preventDefault(); redraw();
+  };
+  can.onpointermove = e => {
+    if (!scan.drag) return; const [fx, fy] = pos(e), d = scan.drag, q = scan.blocks[d.b];
+    const cl = v => Math.max(0, Math.min(1, v));
+    if (d.i >= 0) q[d.i] = [cl(fx), cl(fy)];
+    else { const dx = fx - d.fx, dy = fy - d.fy; scan.blocks[d.b] = q.map(([x, y]) => [cl(x + dx), cl(y + dy)]); d.fx = fx; d.fy = fy; }
+    scan.dragAt = [fx, fy]; requestAnimationFrame(redraw); e.preventDefault();
+  };
+  can.onpointerup = can.onpointercancel = () => { scan.drag = null; redraw(); };
+  redraw();
+}
+function inQuad(q, x, y) { let c = false; for (let i = 0, j = 3; i < 4; j = i++) { const [xi, yi] = q[i], [xj, yj] = q[j]; if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) c = !c; } return c; }
+function drawGrid(can) {
+  const g = can.getContext('2d'), k = scan.W / Math.max(1, can.getBoundingClientRect().width);
+  g.drawImage(scan.work, 0, 0);
+  scan.blocks.forEach((qf, b) => {
+    const q = px(qf), m = homog(q);
+    const line = (u0, v0, u1, v1) => { g.beginPath(); for (let t = 0; t <= 8; t++) { const [x, y] = m(u0 + (u1 - u0) * t / 8, v0 + (v1 - v0) * t / 8); t ? g.lineTo(x, y) : g.moveTo(x, y); } g.stroke(); };
+    g.strokeStyle = 'rgba(30,200,110,.85)'; g.lineWidth = 1.2 * k;
+    for (let r = 1; r < scan.rows; r++) line(0, r / scan.rows, 1, r / scan.rows);
+    g.strokeStyle = 'rgba(255,170,0,.95)'; g.lineWidth = 2 * k; line(scan.split, 0, scan.split, 1);
+    g.strokeStyle = 'rgb(30,200,110)'; g.lineWidth = 3 * k; g.beginPath(); q.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); g.closePath(); g.stroke();
+    g.fillStyle = 'rgba(20,120,60,.9)'; g.font = `bold ${16 * k}px sans-serif`; const [tx, ty] = m(0, 0);
+    g.fillText(`${b * scan.rows + 1}–${(b + 1) * scan.rows}`, tx, ty - 8 * k);
+    q.forEach(([x, y]) => { g.beginPath(); g.arc(x, y, 13 * k, 0, 7); g.fillStyle = 'rgba(30,200,110,.35)'; g.fill(); g.lineWidth = 3 * k; g.strokeStyle = '#fff'; g.stroke(); g.beginPath(); g.arc(x, y, 3 * k, 0, 7); g.fillStyle = '#fff'; g.fill(); });
+  });
+  const d = scan.drag;
+  if (d && d.i >= 0) { // magnifier so the dot isn't hidden under a finger
+    const [hx, hy] = px([scan.blocks[d.b][d.i]])[0], R = 70 * k, zoom = 3;
+    const cx = hx < scan.W / 2 ? scan.W - R - 12 * k : R + 12 * k, cy = R + 12 * k;
+    g.save(); g.beginPath(); g.arc(cx, cy, R, 0, 7); g.clip();
+    g.drawImage(scan.work, hx - R / zoom, hy - R / zoom, 2 * R / zoom, 2 * R / zoom, cx - R, cy - R, 2 * R, 2 * R);
+    g.strokeStyle = 'rgb(255,60,40)'; g.lineWidth = 2 * k; g.beginPath(); g.moveTo(cx - R, cy); g.lineTo(cx + R, cy); g.moveTo(cx, cy - R); g.lineTo(cx, cy + R); g.stroke();
+    g.restore(); g.beginPath(); g.arc(cx, cy, R, 0, 7); g.lineWidth = 3 * k; g.strokeStyle = '#fff'; g.stroke();
+  }
+}
+// one move box -> model input (and a thumbnail of what the model sees)
+function cellInput(m, u0, u1, v0, v1) {
+  const du = (u1 - u0) * 0.04, dv = (v1 - v0) * 0.1, a0 = u0 + du, a1 = u1 - du, b0 = v0 + dv, b1 = v1 - dv;
+  const p = (u, v) => m(u, v), dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+  const wpx = dist(p(a0, (b0 + b1) / 2), p(a1, (b0 + b1) / 2)), hpx = dist(p((a0 + a1) / 2, b0), p((a0 + a1) / 2, b1));
+  const asp = wpx / Math.max(1, hpx); let w, h;
+  if (asp >= 248 / 60) { w = 248; h = Math.max(8, Math.round(248 / asp)); } else { h = 60; w = Math.max(8, Math.round(60 * asp)); }
+  const W = scan.W, H = scan.H, G = scan.gray, vals = new Float32Array(w * h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const [sx, sy] = p(a0 + (x + 0.5) / w * (a1 - a0), b0 + (y + 0.5) / h * (b1 - b0));
+    const ix = Math.max(0, Math.min(W - 2, Math.floor(sx))), iy = Math.max(0, Math.min(H - 2, Math.floor(sy))), fx = Math.min(1, Math.max(0, sx - ix)), fy = Math.min(1, Math.max(0, sy - iy));
+    const i = iy * W + ix;
+    vals[y * w + x] = (G[i] * (1 - fx) + G[i + 1] * fx) * (1 - fy) + (G[i + W] * (1 - fx) + G[i + W + 1] * fx) * fy;
+  }
+  const sorted = Float32Array.from(vals).sort(), lo = sorted[Math.floor(sorted.length * 0.02)], hi = sorted[Math.floor(sorted.length * 0.8)];
+  const span = Math.max(25, hi - lo);
+  for (let i = 0; i < vals.length; i++) vals[i] = Math.max(0, Math.min(1, (vals[i] - lo) / span));
+  // remove printed box lines that run right across the cell
+  for (let y = 0; y < h; y++) { let dark = 0; for (let x = 0; x < w; x++) if (vals[y * w + x] < 0.5) dark++; if (dark > w * 0.6) for (let x = 0; x < w; x++) vals[y * w + x] = 1; }
+  for (let x = 0; x < w; x++) { let dark = 0; for (let y = 0; y < h; y++) if (vals[y * w + x] < 0.5) dark++; if (dark > h * 0.6) for (let y = 0; y < h; y++) vals[y * w + x] = 1; }
+  let ink = 0; for (let i = 0; i < vals.length; i++) if (vals[i] < 0.45) ink++;
+  const out = new Float32Array(64 * 256).fill(1), ox = 4, oy = Math.floor((64 - h) / 2);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) out[(oy + y) * 256 + ox + x] = vals[y * w + x];
+  const c = document.createElement('canvas'); c.width = 256; c.height = 64; const g = c.getContext('2d'), id = g.createImageData(256, 64);
+  for (let i = 0; i < out.length; i++) { const v = out[i] * 255; id.data[i * 4] = id.data[i * 4 + 1] = id.data[i * 4 + 2] = v; id.data[i * 4 + 3] = 255; }
+  g.putImageData(id, 0, 0);
+  for (let i = 0; i < out.length; i++) out[i] = out[i] * 2 - 1;
+  return { tensor: out, thumb: c.toDataURL('image/png'), empty: ink < vals.length * 0.004 };
+}
+async function readSheet() {
+  modal(`<h2>Reading your scoresheet</h2><p class="steps">Step 3 of 3 · Reading</p><div class="bar"><i id="rBar"></i></div><p class="mut" id="rText">Getting the handwriting model ready…</p><p class="err" id="rErr"></p>
+   <div class="actions"><button class="btn" data-close type="button">Cancel</button></div>`);
+  let cancelled = false; const closeBtn = $('sheet').querySelector('[data-close]'); closeBtn.addEventListener('click', () => { cancelled = true; });
+  try {
+    const sess = await getModel(p => { if ($('rBar')) { $('rBar').style.width = (p * 100).toFixed(0) + '%'; $('rText').textContent = `Downloading the handwriting model (first time only)… ${Math.round(p * 41)} of 41 MB`; } });
+    // cut out every move box
+    const jobs = [];
+    scan.blocks.forEach((qf, b) => { const m = homog(px(qf));
+      for (let r = 0; r < scan.rows; r++) { const move = b * scan.rows + r + 1, v0 = r / scan.rows, v1 = (r + 1) / scan.rows;
+        jobs.push({ ply: (move - 1) * 2, ...cellInput(m, 0, scan.split, v0, v1) }, { ply: (move - 1) * 2 + 1, ...cellInput(m, scan.split, 1, v0, v1) }); } });
+    jobs.sort((a, b) => a.ply - b.ply);
+    // stop after the last box that has writing in it
+    let last = -1; jobs.forEach((j, i) => { if (!j.empty) last = i; });
+    const todo = jobs.slice(0, last + 1);
+    scan.cells = []; scan.thumbs = [];
+    const blankLp = () => { const lp = new Float32Array(63 * 28).fill(-30); for (let t = 0; t < 63; t++) lp[t * 28] = 0; return lp; };
+    const B = 8;
+    for (let i = 0; i < todo.length; i += B) {
+      if (cancelled) return;
+      const batch = todo.slice(i, i + B), real = batch.filter(j => !j.empty);
+      if (real.length) {
+        const buf = new Float32Array(real.length * 64 * 256); real.forEach((j, k) => buf.set(j.tensor, k * 64 * 256));
+        const out = await sess.run({ input: new ort.Tensor('float32', buf, [real.length, 1, 64, 256]) });
+        const [T, N] = out.output.dims;
+        real.forEach((j, k) => { j.lp = ocr.logProbs(out.output.data, T, N, k); j.T = T; });
+      }
+      for (const j of batch) { scan.cells[j.ply] = j.empty ? { lp: blankLp(), T: 63 } : { lp: j.lp, T: j.T }; scan.thumbs[j.ply] = j.thumb; }
+      if ($('rBar')) { $('rBar').style.width = ((i + batch.length) / todo.length * 100).toFixed(0) + '%'; $('rText').textContent = `Reading move boxes… ${Math.min(todo.length, i + B)} of ${todo.length}`; }
+    }
+    if (!todo.length) throw new Error('no writing was found inside the green boxes. Go back and check the boxes cover the moves.');
+    scan.locks = {}; scan.minLen = 0; scan.cur = 0;
+    stepReview();
+  } catch (e) { if ($('rErr')) $('rErr').textContent = 'Couldn\'t read the sheet: ' + e.message; }
+}
+function decodeScan() { return ocr.decodeGame(scan.cells, scan.locks, scan.minLen); }
+function stepReview() {
+  const res = decodeScan(), plies = res.plies; scan.res = plies;
+  scan.cur = Math.min(scan.cur, Math.max(0, plies.length - 1));
+  const flagged = plies.filter(p => p.flagged).length;
+  const fen = (() => { const c = new Chess(); for (let i = 0; i <= scan.cur && i < plies.length; i++) c.move(plies[i].san); return c.fen(); })();
+  const curMove = plies[scan.cur]; let hl = {};
+  if (curMove) { const c = new Chess(); for (let i = 0; i < scan.cur; i++) c.move(plies[i].san); const mv = c.move(curMove.san); hl = { played: [mv.from, mv.to] }; }
+  const cell = i => {
+    const p = plies[i]; if (!p) return '<div></div>';
+    const opts = [...p.cands]; if (!opts.some(o => o.san === p.san)) opts.unshift({ san: p.san, p: p.conf });
+    return `<div class="cell${p.flagged ? ' flag' : ''}${i === scan.cur ? ' cur' : ''}"><img src="${scan.thumbs[i] || ''}" alt="Box for ${Math.floor(i / 2) + 1}${i % 2 ? '…' : '.'}">
+      <select data-ply="${i}" aria-label="Move ${Math.floor(i / 2) + 1} ${i % 2 ? 'Black' : 'White'}">${opts.map(o => `<option value="${esc(o.san)}"${o.san === p.san ? ' selected' : ''}>${esc(o.san)}${p.locked && o.san === p.san ? ' ✓' : ` · ${Math.round(o.p * 100)}%`}</option>`).join('')}
+       <option value="__other">Type a different move…</option><option value="__end">Game ended before this move</option></select></div>`;
+  };
+  const rowsHtml = []; for (let i = 0; i < plies.length; i += 2) rowsHtml.push(`<div class="rv"><span class="num">${i / 2 + 1}.</span>${cell(i)}${cell(i + 1)}</div>`);
+  const moreAvail = scan.cells.length > plies.length;
+  modal(`<button class="x" data-close aria-label="Close">×</button><h2>Check the moves</h2><p class="steps">Step 3 of 3 · Review</p>
+   <p style="margin-top:0">Read <b>${plies.length}</b> half-moves. ${flagged ? `<b style="color:var(--amber)">${flagged}</b> ${flagged === 1 ? 'needs' : 'need'} checking (orange). Compare each picture with the move under it and pick or type the right one; later moves update automatically.` : 'All moves read confidently, but give them a quick check against the pictures.'}</p>
+   <div class="actions" style="margin:0 0 10px">${flagged ? '<button class="mini" id="rvNext" type="button">Next one to check</button>' : ''}${moreAvail ? '<button class="mini" id="rvMore" type="button">Keep reading past the last move</button>' : ''}</div>
+   <div class="rev"><div class="revlist" id="rvList">${rowsHtml.join('') || '<p style="padding:12px">No moves could be read.</p>'}</div>
+    <div class="revside">${board(fen, false, hl, 22)}<p class="mut small" style="margin:6px 0 0">${curMove ? `After ${Math.floor(scan.cur / 2) + 1}${scan.cur % 2 ? '…' : '.'} ${esc(curMove.san)}` : ''}</p></div></div>
+   <div id="rvOther" hidden style="margin-top:10px"><label class="f" for="rvOtherIn" id="rvOtherL">Move</label><div style="display:flex;gap:8px"><input class="inp" id="rvOtherIn" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="e.g. Nbd2"><button class="btn" id="rvOtherOk" type="button">Use</button></div></div>
+   <p class="err" id="rvErr"></p>
+   <div class="actions"><button class="btn pri" id="rvDone" type="button" ${plies.length < 2 ? 'disabled' : ''}>Continue to game details</button><button class="btn" id="rvGrid" type="button">Adjust the boxes</button></div>`);
+  const list = $('rvList'); if (scan.scrollTop) list.scrollTop = scan.scrollTop;
+  const rerender = () => { scan.scrollTop = list.scrollTop; stepReview(); };
+  list.addEventListener('focusin', e => { const s = e.target.closest('select[data-ply]'); if (s && +s.dataset.ply !== scan.cur) { scan.cur = +s.dataset.ply; scan.scrollTop = list.scrollTop; updateSide(); } });
+  const updateSide = () => { for (const el of list.querySelectorAll('.cell')) el.classList.remove('cur'); const s = list.querySelector(`select[data-ply="${scan.cur}"]`); if (s) s.parentElement.classList.add('cur');
+    const c = new Chess(); let mv = null; for (let i = 0; i <= scan.cur && i < plies.length; i++) mv = c.move(plies[i].san);
+    $('sheet').querySelector('.revside').innerHTML = board(c.fen(), false, mv ? { played: [mv.from, mv.to] } : {}, 22) + `<p class="mut small" style="margin:6px 0 0">After ${Math.floor(scan.cur / 2) + 1}${scan.cur % 2 ? '…' : '.'} ${esc(plies[scan.cur].san)}</p>`; };
+  list.addEventListener('change', e => {
+    const s = e.target.closest('select[data-ply]'); if (!s) return; const ply = +s.dataset.ply;
+    if (s.value === '__other') { scan.cur = ply; $('rvOther').hidden = false; $('rvOtherL').textContent = `Move ${Math.floor(ply / 2) + 1} for ${ply % 2 ? 'Black' : 'White'}`; $('rvOtherIn').focus(); return; }
+    if (s.value === '__end') { scan.cells = scan.cells.slice(0, ply); scan.thumbs = scan.thumbs.slice(0, ply); for (const k in scan.locks) if (+k >= ply) delete scan.locks[k]; scan.minLen = 0; scan.cur = Math.max(0, ply - 1); return rerender(); }
+    scan.locks[ply] = s.value; scan.cur = ply; rerender();
+  });
+  $('rvOtherOk').onclick = () => {
+    const ply = scan.cur, t = $('rvOtherIn').value.trim().replace(/0/g, 'O'); const c = new Chess();
+    try { for (let i = 0; i < ply; i++) c.move(plies[i].san); const mv = c.move(t); scan.locks[ply] = mv.san; rerender(); }
+    catch (e) { $('rvErr').textContent = `"${t}" isn't a legal move in that position. Check the earlier moves too.`; }
+  };
+  if ($('rvNext')) $('rvNext').onclick = () => { const i = plies.findIndex((p, k) => p.flagged && k > scan.cur), j = i >= 0 ? i : plies.findIndex(p => p.flagged);
+    if (j >= 0) { scan.cur = j; const s = list.querySelector(`select[data-ply="${j}"]`); s.scrollIntoView({ block: 'center' }); s.focus(); updateSide(); } };
+  if ($('rvMore')) $('rvMore').onclick = () => { scan.minLen = plies.length + 2; rerender(); };
+  $('rvGrid').onclick = stepGrid;
+  $('rvDone').onclick = () => {
+    const sans = plies.map(p => p.san), name = $('otbName').value.trim();
+    detailsForm({ id: null, played_on: today(), event: '', round: '', white: name, black: '', my_color: 'w', result: '', time_control: store.get('ci:lastTc') || '', sans, source: 'scoresheet', opening: null });
+  };
+}
+$('btnScan').onclick = openScan;
+
+setTab(tab, true);
+initAuth();
+
 }
 </script>
 </body>
