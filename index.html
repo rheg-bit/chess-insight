@@ -601,7 +601,7 @@ function makeOCR(Chess) {
 
   // Decode a whole game. cells[i] = {lp, T} for ply i (or null for a missing cell).
   // locks[i] = SAN chosen by the user. Beam search so one misread doesn't derail the rest.
-  function decodeGame(cells, locks = {}, minLen = 0, beamWidth = 6, perState = 6) {
+  function decodeGame(cells, locks = {}, minLen = 0, beamWidth = 60, perState = 12) {
     // game length: stop at the first cell the model reads as empty (unless the user locked a move there)
     let n = cells.length;
     for (let i = 0; i < cells.length; i++) {
@@ -627,7 +627,8 @@ function makeOCR(Chess) {
         }
       }
       next.sort((a, b) => b.score - a.score);
-      beam = next.slice(0, beamWidth);
+      const seen = new Set(); beam = [];
+      for (const st of next) { const key = st.fen.split(' ').slice(0, 4).join(' '); if (seen.has(key)) continue; seen.add(key); beam.push(st); if (beam.length >= beamWidth) break; }
     }
     const best = beam[0];
     // per-ply candidates and confidence along the chosen line
@@ -982,7 +983,7 @@ function renderReport() {
   h += `<div class="card" style="margin-top:16px"><h3>Games analysed</h3><div class="scroll"><table class="stack"><thead><tr><th>Date</th><th>Opponent</th><th>Colour</th><th>Type</th><th>Result</th><th class="n">Accuracy</th><th class="n">Blunders</th><th class="n">Mistakes</th><th class="n">Inaccuracies</th><th>Link</th></tr></thead><tbody>
     ${done.map(g => `<tr><td>${fmtDate(g.end)}</td><td>${esc(g.opp)}${g.oppRating ? ` (${esc(g.oppRating)})` : ''}</td><td>${g.color === 'w' ? 'White' : 'Black'}</td><td>${esc(cap(g.speed))} ${esc(g.tc)}</td><td class="res-${g.result}">${cap(g.result)}</td>
       <td class="n">${g.analysis.accuracy != null ? g.analysis.accuracy.toFixed(1) + '%' : '–'}</td><td class="n">${g.analysis.counts.blunder}</td><td class="n">${g.analysis.counts.mistake}</td><td class="n">${g.analysis.counts.inaccuracy}</td>
-      <td>${g.url ? `<a href="${esc(g.url)}" target="_blank" rel="noopener">${esc(g.site)}</a>` : esc(g.site)}</td></tr>`).join('')}
+      <td>${g.url ? `<a href="${esc(g.url)}" target="_blank" rel="noopener">${esc(g.site)}</a>` : g.pgn ? `OTB · <a href="${esc(lichessUrl(g.pgn, g.color))}" target="_blank" rel="noopener">Lichess</a>` : esc(g.site)}</td></tr>`).join('')}
     </tbody></table></div></div>
    <div class="toolbar"><button class="btn" id="copyRep" type="button">Copy report as text</button><button class="btn" id="saveRep" type="button">Save report (.txt)</button><span class="mut small" id="copyMsg" role="status"></span></div>
    <p class="mut small" style="margin-top:14px">How it works: each of your moves is compared with Stockfish's best move. Using Lichess's scale, a drop of 5, 10 or 15+ points in winning chances counts as an inaccuracy, mistake or blunder. Your move and the best move are searched from the same position, so the comparison is fair. Mistakes are grouped by following the engine's best continuation, to see whether material was lost, a fork appeared or a mate was missed. Your first five moves are treated as opening choices and only flagged if they are clear blunders. Time trouble means under 10% of the starting clock (at most 60 seconds). Higher engine depth gives more reliable results; depth 10 can misjudge quiet positions.</p>`;
@@ -994,11 +995,16 @@ function renderReport() {
 const cap = s => s ? s.charAt(0).toUpperCase() + s.slice(1) : '';
 const kindName = k => ({ tactical: 'Tactics', positional: 'Positional play', practical: 'Practical play', phase: 'Game phase', opening: 'Openings' }[k] || '');
 function hbar(label, v, max, cls = '') { return `<div class="hb"><span>${esc(label)}</span><div class="tr"><i class="${cls}" style="width:${Math.max(2, v / max * 100)}%"></i></div><b>${esc(v)}</b></div>`; }
-function gameLink(g) { const t = `${fmtDate(g.end)} vs ${g.opp} (${g.result})`; return g.url ? `<a href="${esc(g.url)}" target="_blank" rel="noopener">${esc(t)}</a>` : esc(t); }
+// open a game (with no online home) on Lichess's free analysis board; nothing is saved on Lichess
+function lichessUrl(pgn, color, ply) {
+  let mt = String(pgn || '').replace(/\[[^\]]*\]/g, '').replace(/\{[^}]*\}/g, '').replace(/\s+/g, ' ').trim();
+  return 'https://lichess.org/analysis/pgn/' + encodeURIComponent(mt) + (color === 'b' ? '?color=black' : '') + (ply != null ? '#' + ply : '');
+}
+function gameLink(g) { const t = `${fmtDate(g.end)} vs ${g.opp} (${g.result})`, u = g.url || (g.pgn ? lichessUrl(g.pgn, g.color) : null); return u ? `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(t)}</a>` : esc(t); }
 function exampleFig(e) {
   const g = e.game, c = new Chess(e.fen); let best = [];
   if (e.best) { try { const m = c.move(e.best); best = [m.from, m.to]; } catch (x) {} }
-  const link = g.url ? (g.site === 'Lichess' ? g.url.replace(/\/black$/, '') + '#' + (e.ply + 1) : g.url) : null;
+  const link = g.url ? (g.site === 'Lichess' ? g.url.replace(/\/black$/, '') + '#' + (e.ply + 1) : g.url) : g.pgn ? lichessUrl(g.pgn, g.color, e.ply + 1) : null;
   return `<figure>${board(e.fen, g.color === 'b', { played: [e.from, e.to], best }, 22)}
    <figcaption><span class="sev-${e.sev}">${e.move}${g.color === 'w' ? '.' : '…'} ${esc(e.san)}${e.sev === 'blunder' ? '??' : '?'}</span> (${esc(e.evalBefore)} → ${esc(e.evalAfter)})<br>
    Best was <b>${esc(e.best || '?')}</b>${e.reply.length ? `. After your move: ${esc(e.reply.slice(0, 3).join(' '))}` : ''}${e.tt ? '. <i>Low on time.</i>' : ''}<br>
@@ -1154,16 +1160,26 @@ function renderLibrary() {
   const rows = otb.rows;
   $('libInfo').textContent = rows.length ? `${rows.length} game${rows.length === 1 ? '' : 's'} saved. "Analyse my OTB games" above uses the period and time controls you've picked.`
     : 'No OTB games yet. Use "Scan a scoresheet" or "Add PGN or moves" above to add your first one.';
-  $('libTable').innerHTML = !rows.length ? '' : `<thead><tr><th>Date</th><th>White</th><th>Black</th><th>Result</th><th>Time control</th><th>Analysed</th><th>Edit</th></tr></thead><tbody>${rows.map(r =>
+  $('libTable').innerHTML = !rows.length ? '' : `<thead><tr><th>Date</th><th>White</th><th>Black</th><th>Result</th><th>Time control</th><th>Analysed</th><th>Open in</th><th>Edit</th></tr></thead><tbody>${rows.map(r =>
     `<tr><td>${esc(r.played_on || '')}</td><td class="op">${esc(r.white || '?')}</td><td class="op">${esc(r.black || '?')}</td><td>${esc((r.result || '').replace('1/2-1/2', '½–½'))}</td>
      <td>${esc(tcLabel(r.time_control))}</td><td>${r.analysis && Object.keys(r.analysis).length ? '<span class="tag2 ok">Yes</span>' : '<span class="tag2">Not yet</span>'}</td>
+     <td><a class="mini" style="display:inline-flex;align-items:center;text-decoration:none" href="${esc(lichessUrl(r.pgn, r.my_color))}" target="_blank" rel="noopener">Lichess</a> <button type="button" class="mini" data-cc="${esc(r.id)}">Chess.com</button></td>
      <td><button type="button" class="mini" data-edit="${esc(r.id)}">Edit</button> <button type="button" class="mini del" data-del="${esc(r.id)}">Delete</button></td></tr>`).join('')}</tbody>`;
 }
 $('libTable').addEventListener('click', e => {
-  const ed = e.target.closest('[data-edit]'), del = e.target.closest('[data-del]');
+  const ed = e.target.closest('[data-edit]'), del = e.target.closest('[data-del]'), cc = e.target.closest('[data-cc]');
+  if (cc) { const r = otb.rows.find(x => String(x.id) === cc.dataset.cc); if (r) openChessCom(r); return; }
   if (ed) { const r = otb.rows.find(x => String(x.id) === ed.dataset.edit); if (r) detailsForm(rowToForm(r)); }
   if (del) { const r = otb.rows.find(x => String(x.id) === del.dataset.del); if (r) confirmBox('Delete this game?', `${r.white || '?'} vs ${r.black || '?'}${r.played_on ? ', ' + r.played_on : ''}. This can't be undone.`, 'Delete', async () => { try { await deleteRow(r.id); renderLibrary(); renderAccount(); } catch (err) { $('err').textContent = 'Couldn\'t delete: ' + err.message; } }); }
 });
+// Chess.com has no link that loads a game, so copy the PGN and open its analysis board to paste it in
+function openChessCom(r) {
+  const done = ok => { $('libInfo').textContent = ok ? 'PGN copied. On Chess.com\'s analysis board, choose "Load From FEN/PGN", paste and press Load.' : 'Chess.com is opening. Copy the moves from Edit, then use "Load From FEN/PGN" on its analysis board.'; };
+  let p; try { p = navigator.clipboard.writeText(r.pgn); } catch (e) { p = Promise.reject(e); }
+  p.then(() => done(true), () => done(false));
+  const win = window.open('https://www.chess.com/analysis', '_blank');
+  if (win) { try { win.opener = null; } catch (e) {} }
+}
 $('btnExport').onclick = () => {
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify({ app: 'chess-insight', version: 1, games: otb.rows }, null, 1)], { type: 'application/json' }));
   a.download = `chess-insight-otb-games-${today()}.json`; document.body.appendChild(a); a.click(); a.remove();
@@ -1331,7 +1347,14 @@ function bulkImport(forms, bad) {
 $('btnImport').onclick = openImport;
 
 // ---------- scoresheet reader ----------
-const scan = { work: null, W: 0, H: 0, gray: null, blocks: [], rows: 30, nBlocks: 2, split: 0.5, cells: [], thumbs: [], locks: {}, minLen: 0, cur: 0, sess: null, drag: null };
+const scan = { work: null, W: 0, H: 0, gray: null, bin: null, blocks: [], rows: 30, nBlocks: 2, layout: 'times', header: true, cells: [], thumbs: [], locks: {}, minLen: 0, cur: 0, sess: null, drag: null, found: 0 };
+// where the White and Black move columns sit inside each marked table (fractions of the table's width)
+const LAYOUTS = {
+  times: { name: 'No. · White · Time · Black · Time', w: [0.096, 0.38], b: [0.55, 0.84] },
+  plain: { name: 'No. · White · Black', w: [0.12, 0.56], b: [0.56, 1] },
+  bare: { name: 'White · Black (no move numbers)', w: [0, 0.5], b: [0.5, 1] },
+};
+const hdrFrac = () => scan.header ? 0.93 / (scan.rows + 0.93) : 0;
 function loadScript(src) { return new Promise((res, rej) => { if (document.querySelector(`script[src="${src}"]`)) return res(); const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = () => rej(new Error('couldn\'t load ' + src)); document.head.appendChild(s); }); }
 async function fetchWithProgress(url, onProg) {
   const r = await fetch(url); if (!r.ok) throw new Error('download failed (HTTP ' + r.status + ')');
@@ -1365,16 +1388,69 @@ function openScan() {
     else $('scanErr').textContent = `"${f.name}" isn't a PDF or a photo. Choose a PDF, JPEG, PNG or HEIC file.`; };
   $('scanFile').onchange = pickSheet; $('scanCam').onchange = pickSheet;
 }
-function useSheet(src, sw, sh) { // src: image or canvas -> working copy + grayscale
+function useSheet(src, sw, sh) { // src: image or canvas -> working copy, grayscale, cleaned black/white copy
   const k = Math.min(1, 2200 / Math.max(sw, sh)), W = Math.round(sw * k), H = Math.round(sh * k);
   const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d');
   g.fillStyle = '#fff'; g.fillRect(0, 0, W, H); g.drawImage(src, 0, 0, W, H);
   const d = g.getImageData(0, 0, W, H).data, gray = new Uint8ClampedArray(W * H);
   for (let i = 0; i < W * H; i++) gray[i] = (d[i * 4] * 0.299 + d[i * 4 + 1] * 0.587 + d[i * 4 + 2] * 0.114);
-  Object.assign(scan, { work: c, W, H, gray, locks: {}, minLen: 0, cur: 0 });
-  scan.rows = store.get('ci:scan:rows') || 30; scan.nBlocks = store.get('ci:scan:blocks') || 2; scan.split = store.get('ci:scan:split') || 0.5;
-  scan.blocks = store.get('ci:scan:quads') || defaultBlocks(scan.nBlocks);
+  Object.assign(scan, { work: c, W, H, gray, bin: binarise(gray, W, H), locks: {}, minLen: 0, cur: 0 });
+  scan.rows = store.get('ci:scan2:rows') || 30; scan.layout = store.get('ci:scan2:layout') || 'times';
+  scan.header = store.get('ci:scan2:header') ?? true;
+  const found = detectTables();
+  scan.found = found.length;
+  scan.blocks = found.length ? found : defaultBlocks(store.get('ci:scan2:blocks') || 2);
+  scan.nBlocks = scan.blocks.length;
   stepGrid();
+}
+// ink black, paper white, judged against the local background (handles shadows and uneven light)
+function binarise(gray, W, H) {
+  const r = Math.max(8, Math.round(Math.max(W, H) / 100)), I = new Float64Array((W + 1) * (H + 1));
+  for (let y = 0; y < H; y++) { let s = 0; for (let x = 0; x < W; x++) { s += gray[y * W + x]; I[(y + 1) * (W + 1) + x + 1] = I[y * (W + 1) + x + 1] + s; } }
+  const out = new Uint8ClampedArray(W * H);
+  for (let y = 0; y < H; y++) { const y0 = Math.max(0, y - r), y1 = Math.min(H, y + r + 1);
+    for (let x = 0; x < W; x++) { const x0 = Math.max(0, x - r), x1 = Math.min(W, x + r + 1);
+      const mean = (I[y1 * (W + 1) + x1] - I[y0 * (W + 1) + x1] - I[y1 * (W + 1) + x0] + I[y0 * (W + 1) + x0]) / ((y1 - y0) * (x1 - x0));
+      out[y * W + x] = gray[y * W + x] < mean - 18 ? 0 : 255; } }
+  return out;
+}
+// find printed move tables: big connected blocks of ruled lines; returns quads as fractions (TL, TR, BR, BL)
+function detectTables() {
+  try {
+    const s = Math.min(1, 1000 / Math.max(scan.W, scan.H)), w = Math.round(scan.W * s), h = Math.round(scan.H * s);
+    let m = new Uint8Array(w * h);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) m[y * w + x] = scan.gray[Math.min(scan.H - 1, Math.floor(y / s)) * scan.W + Math.min(scan.W - 1, Math.floor(x / s))] < 130 ? 1 : 0;
+    const pass = (src, rx, ry, keepAll) => { // box max (dilate) or min (erode), separable
+      const a = new Uint8Array(w * h), b = new Uint8Array(w * h);
+      for (let y = 0; y < h; y++) { let cnt = 0; for (let x = -rx; x < w; x++) { if (x + rx < w) cnt += src[y * w + x + rx]; if (x - rx - 1 >= 0) cnt -= src[y * w + x - rx - 1]; if (x >= 0) a[y * w + x] = keepAll ? (cnt === Math.min(w, x + rx + 1) - Math.max(0, x - rx) ? 1 : 0) : (cnt > 0 ? 1 : 0); } }
+      for (let x = 0; x < w; x++) { let cnt = 0; for (let y = -ry; y < h; y++) { if (y + ry < h) cnt += a[(y + ry) * w + x]; if (y - ry - 1 >= 0) cnt -= a[(y - ry - 1) * w + x]; if (y >= 0) b[y * w + x] = keepAll ? (cnt === Math.min(h, y + ry + 1) - Math.max(0, y - ry) ? 1 : 0) : (cnt > 0 ? 1 : 0); } }
+      return b;
+    };
+    m = pass(pass(m, 4, 2, false), 4, 2, true);
+    const lab = new Int32Array(w * h), stack = new Int32Array(w * h), found = [];
+    let id = 0;
+    for (let p0 = 0; p0 < w * h; p0++) {
+      if (!m[p0] || lab[p0]) continue; id++;
+      let sp = 0, n = 0, minX = w, maxX = 0, minY = h, maxY = 0; const ext = { s0: [1e9, 0, 0], s1: [-1e9, 0, 0], t0: [1e9, 0, 0], t1: [-1e9, 0, 0] };
+      stack[sp++] = p0; lab[p0] = id;
+      while (sp) { const p = stack[--sp], x = p % w, y = (p - x) / w; n++;
+        if (x < minX) minX = x; if (x > maxX) maxX = x; if (y < minY) minY = y; if (y > maxY) maxY = y;
+        const S = x + y, D = x - y;
+        if (S < ext.s0[0]) ext.s0 = [S, x, y]; if (S > ext.s1[0]) ext.s1 = [S, x, y]; if (D < ext.t0[0]) ext.t0 = [D, x, y]; if (D > ext.t1[0]) ext.t1 = [D, x, y];
+        if (x > 0 && m[p - 1] && !lab[p - 1]) { lab[p - 1] = id; stack[sp++] = p - 1; } if (x < w - 1 && m[p + 1] && !lab[p + 1]) { lab[p + 1] = id; stack[sp++] = p + 1; }
+        if (y > 0 && m[p - w] && !lab[p - w]) { lab[p - w] = id; stack[sp++] = p - w; } if (y < h - 1 && m[p + w] && !lab[p + w]) { lab[p + w] = id; stack[sp++] = p + w; } }
+      if (maxX - minX > w * 0.25 && maxY - minY > h * 0.45) {
+        let q = [[ext.s0[1], ext.s0[2]], [ext.t1[1], ext.t1[2]], [ext.s1[1], ext.s1[2]], [ext.t0[1], ext.t0[2]]];
+        // a shadow can drag one corner away: rebuild the worst corner from the other three if it breaks the parallelogram
+        const diag = Math.hypot(maxX - minX, maxY - minY), errs = q.map((_, i) => { const a = q[(i + 1) % 4], b = q[(i + 3) % 4], o = q[(i + 2) % 4]; return Math.hypot(a[0] + b[0] - o[0] - q[i][0], a[1] + b[1] - o[1] - q[i][1]); });
+        const worst = errs.indexOf(Math.max(...errs));
+        if (errs[worst] > diag * 0.04) { const a = q[(worst + 1) % 4], b = q[(worst + 3) % 4], o = q[(worst + 2) % 4]; q[worst] = [a[0] + b[0] - o[0], a[1] + b[1] - o[1]]; }
+        found.push(q.map(([x, y]) => [Math.max(0, Math.min(1, x / w)), Math.max(0, Math.min(1, y / h))]));
+      }
+    }
+    found.sort((a, b) => Math.abs(a[0][1] - b[0][1]) > 0.25 ? a[0][1] - b[0][1] : a[0][0] - b[0][0]);
+    return found.slice(0, 4);
+  } catch (e) { return []; }
 }
 function loadScanImage(file) {
   const img = new Image(), url = URL.createObjectURL(file);
@@ -1409,9 +1485,9 @@ async function loadScanPdf(file) {
     }
   } catch (e) { if ($('scanErr')) { $('scanErr').style.color = ''; $('scanErr').textContent = 'That PDF couldn\'t be opened: ' + e.message; } }
 }
-function defaultBlocks(n) { // stored as fractions of the image size
-  const out = [], w = 0.84 / n;
-  for (let b = 0; b < n; b++) { const x0 = 0.08 + b * w + w * 0.18, x1 = 0.08 + (b + 1) * w - 0.02; out.push([[x0, 0.16], [x1, 0.16], [x1, 0.94], [x0, 0.94]]); }
+function defaultBlocks(n) { // stored as fractions of the image size; each box covers a whole move table
+  const out = [], w = 0.9 / n;
+  for (let b = 0; b < n; b++) { const x0 = 0.05 + b * w + 0.01, x1 = 0.05 + (b + 1) * w - 0.01; out.push([[x0, 0.2], [x1, 0.2], [x1, 0.95], [x0, 0.95]]); }
   return out;
 }
 function homog(q) { // unit square -> quad (TL, TR, BR, BL)
@@ -1424,23 +1500,26 @@ function homog(q) { // unit square -> quad (TL, TR, BR, BL)
 }
 const px = q => q.map(([x, y]) => [x * scan.W, y * scan.H]);
 function stepGrid() {
-  modal(`<button class="x" data-close aria-label="Close">×</button><h2>Scan a scoresheet</h2><p class="steps">Step 2 of 3 · Mark the moves</p>
-   <p class="small" style="margin-top:0">Drag the corner dots so each green box covers one column of moves, <b>White and Black only, not the move numbers</b>. Line the thin lines up with the rows on the sheet. Drag inside a box to move it.</p>
+  modal(`<button class="x" data-close aria-label="Close">×</button><h2>Scan a scoresheet</h2><p class="steps">Step 2 of 3 · Check the move tables</p>
+   <p class="small" style="margin-top:0">${scan.found ? `Found ${scan.found} move table${scan.found > 1 ? 's' : ''} on the sheet.` : 'Drag the corner dots so each green box covers one whole table of moves.'} Each box should cover a <b>whole table</b> (move numbers, header and every row). Check that the <span style="color:#1a9e55;font-weight:600">green</span> (White) and <span style="color:#2b6cd6;font-weight:600">blue</span> (Black) strips sit over the moves and the thin lines match the rows. Drag a dot to fix a corner, or drag inside a box to move it.</p>
    <div class="ctl">
-    <div><label class="f" for="gBlocks">Columns</label><select class="inp" id="gBlocks">${[1, 2, 3, 4].map(n => `<option${n === scan.nBlocks ? ' selected' : ''}>${n}</option>`).join('')}</select></div>
-    <div><label class="f" for="gRows">Moves per column</label><input class="inp" id="gRows" type="number" min="5" max="60" inputmode="numeric" value="${scan.rows}"></div>
-    <div><label class="f" for="gSplit">White | Black split</label><input id="gSplit" type="range" min="30" max="70" value="${Math.round(scan.split * 100)}" style="width:100%;min-height:42px;accent-color:var(--green2)"></div>
+    <div><label class="f" for="gBlocks">Tables</label><select class="inp" id="gBlocks">${[1, 2, 3, 4].map(n => `<option${n === scan.nBlocks ? ' selected' : ''}>${n}</option>`).join('')}</select></div>
+    <div><label class="f" for="gRows">Rows per table</label><input class="inp" id="gRows" type="number" min="5" max="60" inputmode="numeric" value="${scan.rows}"></div>
+    <div><label class="f" for="gLayout">Columns</label><select class="inp" id="gLayout">${Object.entries(LAYOUTS).map(([k, v]) => `<option value="${k}"${k === scan.layout ? ' selected' : ''}>${v.name}</option>`).join('')}</select></div>
    </div>
+   <label class="chk" style="display:flex;gap:8px;align-items:center;margin:-4px 0 12px"><input type="checkbox" id="gHeader"${scan.header ? ' checked' : ''}> The box includes a header row (e.g. "White Time Black Time")</label>
    <div class="scanwrap"><canvas id="gCan"></canvas></div>
    <p class="err" id="gErr"></p>
-   <div class="actions"><button class="btn pri" id="gRead" type="button">Read the moves</button><button class="btn" id="gBack" type="button">New photo or PDF</button></div>`);
+   <div class="actions"><button class="btn pri" id="gRead" type="button">Read the moves</button><button class="btn" id="gAuto" type="button">Find tables again</button><button class="btn" id="gBack" type="button">New photo or PDF</button></div>`);
   const can = $('gCan'); can.width = scan.W; can.height = scan.H;
   const redraw = () => drawGrid(can);
-  $('gBlocks').onchange = () => { scan.nBlocks = +$('gBlocks').value; scan.blocks = defaultBlocks(scan.nBlocks); redraw(); };
+  $('gBlocks').onchange = () => { scan.nBlocks = +$('gBlocks').value; scan.blocks = scan.blocks.length >= scan.nBlocks ? scan.blocks.slice(0, scan.nBlocks) : defaultBlocks(scan.nBlocks); redraw(); };
   $('gRows').oninput = () => { const v = +$('gRows').value; if (v >= 5 && v <= 60) { scan.rows = v; redraw(); } };
-  $('gSplit').oninput = () => { scan.split = +$('gSplit').value / 100; redraw(); };
+  $('gLayout').onchange = () => { scan.layout = $('gLayout').value; redraw(); };
+  $('gHeader').onchange = () => { scan.header = $('gHeader').checked; redraw(); };
+  $('gAuto').onclick = () => { const f = detectTables(); if (f.length) { scan.blocks = f; scan.nBlocks = f.length; $('gBlocks').value = f.length; $('gErr').textContent = ''; } else $('gErr').textContent = 'Couldn\'t find the tables automatically. Drag the corners by hand.'; redraw(); };
   $('gBack').onclick = openScan;
-  $('gRead').onclick = () => { store.set('ci:scan:rows', scan.rows); store.set('ci:scan:blocks', scan.nBlocks); store.set('ci:scan:split', scan.split); store.set('ci:scan:quads', scan.blocks); readSheet(); };
+  $('gRead').onclick = () => { store.set('ci:scan2:rows', scan.rows); store.set('ci:scan2:blocks', scan.nBlocks); store.set('ci:scan2:layout', scan.layout); store.set('ci:scan2:header', scan.header); readSheet(); };
   const pos = e => { const r = can.getBoundingClientRect(); return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height, scan.W / r.width]; };
   can.onpointerdown = e => {
     const [fx, fy, k] = pos(e), hit = 34 * k; let best = null;
@@ -1454,24 +1533,28 @@ function stepGrid() {
     const cl = v => Math.max(0, Math.min(1, v));
     if (d.i >= 0) q[d.i] = [cl(fx), cl(fy)];
     else { const dx = fx - d.fx, dy = fy - d.fy; scan.blocks[d.b] = q.map(([x, y]) => [cl(x + dx), cl(y + dy)]); d.fx = fx; d.fy = fy; }
-    scan.dragAt = [fx, fy]; requestAnimationFrame(redraw); e.preventDefault();
+    requestAnimationFrame(redraw); e.preventDefault();
   };
   can.onpointerup = can.onpointercancel = () => { scan.drag = null; redraw(); };
   redraw();
 }
 function inQuad(q, x, y) { let c = false; for (let i = 0, j = 3; i < 4; j = i++) { const [xi, yi] = q[i], [xj, yj] = q[j]; if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) c = !c; } return c; }
 function drawGrid(can) {
-  const g = can.getContext('2d'), k = scan.W / Math.max(1, can.getBoundingClientRect().width);
+  const g = can.getContext('2d'), k = scan.W / Math.max(1, can.getBoundingClientRect().width), L = LAYOUTS[scan.layout], h0 = hdrFrac();
   g.drawImage(scan.work, 0, 0);
   scan.blocks.forEach((qf, b) => {
     const q = px(qf), m = homog(q);
-    const line = (u0, v0, u1, v1) => { g.beginPath(); for (let t = 0; t <= 8; t++) { const [x, y] = m(u0 + (u1 - u0) * t / 8, v0 + (v1 - v0) * t / 8); t ? g.lineTo(x, y) : g.moveTo(x, y); } g.stroke(); };
-    g.strokeStyle = 'rgba(30,200,110,.85)'; g.lineWidth = 1.2 * k;
-    for (let r = 1; r < scan.rows; r++) line(0, r / scan.rows, 1, r / scan.rows);
-    g.strokeStyle = 'rgba(255,170,0,.95)'; g.lineWidth = 2 * k; line(scan.split, 0, scan.split, 1);
+    const poly = (u0, u1, v0, v1) => { g.beginPath(); [[u0, v0], [u1, v0], [u1, v1], [u0, v1]].forEach(([u, v], i) => { const [x, y] = m(u, v); i ? g.lineTo(x, y) : g.moveTo(x, y); }); g.closePath(); };
+    g.fillStyle = 'rgba(30,180,90,.18)'; poly(L.w[0], L.w[1], h0, 1); g.fill();
+    g.fillStyle = 'rgba(40,100,220,.16)'; poly(L.b[0], L.b[1], h0, 1); g.fill();
+    const line = (u0, v0, u1, v1) => { g.beginPath(); const [a, c] = m(u0, v0), [d, e] = m(u1, v1); g.moveTo(a, c); g.lineTo(d, e); g.stroke(); };
+    g.strokeStyle = 'rgba(30,170,90,.9)'; g.lineWidth = 1.2 * k;
+    for (let r = 0; r <= scan.rows; r++) { const v = h0 + (1 - h0) * r / scan.rows; line(0, v, 1, v); }
+    g.strokeStyle = 'rgba(255,150,0,.95)'; g.lineWidth = 1.6 * k;
+    for (const u of [L.w[0], L.w[1], L.b[0], L.b[1]]) if (u > 0.001 && u < 0.999) line(u, h0, u, 1);
     g.strokeStyle = 'rgb(30,200,110)'; g.lineWidth = 3 * k; g.beginPath(); q.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); g.closePath(); g.stroke();
-    g.fillStyle = 'rgba(20,120,60,.9)'; g.font = `bold ${16 * k}px sans-serif`; const [tx, ty] = m(0, 0);
-    g.fillText(`${b * scan.rows + 1}–${(b + 1) * scan.rows}`, tx, ty - 8 * k);
+    g.fillStyle = 'rgba(20,120,60,.95)'; g.font = `bold ${16 * k}px sans-serif`; const [tx, ty] = m(0, 0);
+    g.fillText(`Moves ${b * scan.rows + 1}–${(b + 1) * scan.rows}`, tx, ty - 8 * k);
     q.forEach(([x, y]) => { g.beginPath(); g.arc(x, y, 13 * k, 0, 7); g.fillStyle = 'rgba(30,200,110,.35)'; g.fill(); g.lineWidth = 3 * k; g.strokeStyle = '#fff'; g.stroke(); g.beginPath(); g.arc(x, y, 3 * k, 0, 7); g.fillStyle = '#fff'; g.fill(); });
   });
   const d = scan.drag;
@@ -1486,12 +1569,12 @@ function drawGrid(can) {
 }
 // one move box -> model input (and a thumbnail of what the model sees)
 function cellInput(m, u0, u1, v0, v1) {
-  const du = (u1 - u0) * 0.04, dv = (v1 - v0) * 0.1, a0 = u0 + du, a1 = u1 - du, b0 = v0 + dv, b1 = v1 - dv;
+  const du = (u1 - u0) * 0.03, dv = 0, a0 = u0 + du, a1 = u1 - du, b0 = v0 + dv, b1 = v1 - dv;
   const p = (u, v) => m(u, v), dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
   const wpx = dist(p(a0, (b0 + b1) / 2), p(a1, (b0 + b1) / 2)), hpx = dist(p((a0 + a1) / 2, b0), p((a0 + a1) / 2, b1));
   const asp = wpx / Math.max(1, hpx); let w, h;
   if (asp >= 248 / 60) { w = 248; h = Math.max(8, Math.round(248 / asp)); } else { h = 60; w = Math.max(8, Math.round(60 * asp)); }
-  const W = scan.W, H = scan.H, G = scan.gray, vals = new Float32Array(w * h);
+  const W = scan.W, H = scan.H, G = scan.bin || scan.gray, vals = new Float32Array(w * h);
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     const [sx, sy] = p(a0 + (x + 0.5) / w * (a1 - a0), b0 + (y + 0.5) / h * (b1 - b0));
     const ix = Math.max(0, Math.min(W - 2, Math.floor(sx))), iy = Math.max(0, Math.min(H - 2, Math.floor(sy))), fx = Math.min(1, Math.max(0, sx - ix)), fy = Math.min(1, Math.max(0, sy - iy));
@@ -1521,9 +1604,10 @@ async function readSheet() {
     const sess = await getModel(p => { if ($('rBar')) { $('rBar').style.width = (p * 100).toFixed(0) + '%'; $('rText').textContent = `Downloading the handwriting model (first time only)… ${Math.round(p * 41)} of 41 MB`; } });
     // cut out every move box
     const jobs = [];
+    const L = LAYOUTS[scan.layout], h0 = hdrFrac();
     scan.blocks.forEach((qf, b) => { const m = homog(px(qf));
-      for (let r = 0; r < scan.rows; r++) { const move = b * scan.rows + r + 1, v0 = r / scan.rows, v1 = (r + 1) / scan.rows;
-        jobs.push({ ply: (move - 1) * 2, ...cellInput(m, 0, scan.split, v0, v1) }, { ply: (move - 1) * 2 + 1, ...cellInput(m, scan.split, 1, v0, v1) }); } });
+      for (let r = 0; r < scan.rows; r++) { const move = b * scan.rows + r + 1, v0 = h0 + (1 - h0) * r / scan.rows, v1 = h0 + (1 - h0) * (r + 1) / scan.rows;
+        jobs.push({ ply: (move - 1) * 2, ...cellInput(m, L.w[0], L.w[1], v0, v1) }, { ply: (move - 1) * 2 + 1, ...cellInput(m, L.b[0], L.b[1], v0, v1) }); } });
     jobs.sort((a, b) => a.ply - b.ply);
     // stop after the last box that has writing in it
     let last = -1; jobs.forEach((j, i) => { if (!j.empty) last = i; });
@@ -1542,9 +1626,12 @@ async function readSheet() {
       }
       for (const j of batch) { scan.cells[j.ply] = j.empty ? { lp: blankLp(), T: 63 } : { lp: j.lp, T: j.T }; scan.thumbs[j.ply] = j.thumb; }
       if ($('rBar')) { $('rBar').style.width = ((i + batch.length) / todo.length * 100).toFixed(0) + '%'; $('rText').textContent = `Reading move boxes… ${Math.min(todo.length, i + B)} of ${todo.length}`; }
+      await new Promise(r => setTimeout(r, 0));
     }
-    if (!todo.length) throw new Error('no writing was found inside the green boxes. Go back and check the boxes cover the moves.');
+    if (!todo.length) throw new Error('no writing was found in the White and Black columns. Go back and check the boxes and the column layout.');
     scan.locks = {}; scan.minLen = 0; scan.cur = 0;
+    if ($('rText')) $('rText').textContent = 'Matching the writing to legal moves…';
+    await new Promise(r => setTimeout(r, 30));
     stepReview();
   } catch (e) { if ($('rErr')) $('rErr').textContent = 'Couldn\'t read the sheet: ' + e.message; }
 }
