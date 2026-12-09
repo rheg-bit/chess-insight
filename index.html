@@ -1347,6 +1347,8 @@ function bulkImport(forms, bad) {
 $('btnImport').onclick = openImport;
 
 // ---------- scoresheet reader ----------
+// let the page repaint between heavy steps (not throttled like timers in background tabs)
+const yieldUI = () => new Promise(r => { const ch = new MessageChannel(); ch.port1.onmessage = () => r(); ch.port2.postMessage(0); });
 const scan = { work: null, W: 0, H: 0, gray: null, bin: null, blocks: [], rows: 30, nBlocks: 2, layout: 'times', header: true, cells: [], thumbs: [], locks: {}, minLen: 0, cur: 0, sess: null, drag: null, found: 0 };
 // where the White and Black move columns sit inside each marked table (fractions of the table's width)
 const LAYOUTS = {
@@ -1614,7 +1616,7 @@ async function readSheet() {
     const todo = jobs.slice(0, last + 1);
     scan.cells = []; scan.thumbs = [];
     const blankLp = () => { const lp = new Float32Array(63 * 28).fill(-30); for (let t = 0; t < 63; t++) lp[t * 28] = 0; return lp; };
-    const B = 8;
+    const B = 16;
     for (let i = 0; i < todo.length; i += B) {
       if (cancelled) return;
       const batch = todo.slice(i, i + B), real = batch.filter(j => !j.empty);
@@ -1626,12 +1628,12 @@ async function readSheet() {
       }
       for (const j of batch) { scan.cells[j.ply] = j.empty ? { lp: blankLp(), T: 63 } : { lp: j.lp, T: j.T }; scan.thumbs[j.ply] = j.thumb; }
       if ($('rBar')) { $('rBar').style.width = ((i + batch.length) / todo.length * 100).toFixed(0) + '%'; $('rText').textContent = `Reading move boxes… ${Math.min(todo.length, i + B)} of ${todo.length}`; }
-      await new Promise(r => setTimeout(r, 0));
+      await yieldUI();
     }
     if (!todo.length) throw new Error('no writing was found in the White and Black columns. Go back and check the boxes and the column layout.');
     scan.locks = {}; scan.minLen = 0; scan.cur = 0;
     if ($('rText')) $('rText').textContent = 'Matching the writing to legal moves…';
-    await new Promise(r => setTimeout(r, 30));
+    await yieldUI();
     stepReview();
   } catch (e) { if ($('rErr')) $('rErr').textContent = 'Couldn\'t read the sheet: ' + e.message; }
 }
