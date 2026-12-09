@@ -1354,27 +1354,54 @@ async function getModel(onProg) {
 }
 function openScan() {
   modal(`<button class="x" data-close aria-label="Close">×</button><h2>Scan a scoresheet</h2><p class="steps">Step 1 of 3 · Photo</p>
-   <p>Lay the sheet flat in good light and take the photo straight on, so the moves fill most of the picture. Clear writing in separate boxes reads best.</p>
-   <div class="actions"><label class="btn pri" style="display:inline-flex;align-items:center;justify-content:center">Take or choose a photo<input type="file" accept="image/*" id="scanFile" hidden></label></div>
+   <p>Use a photo or a scanned PDF. For photos, lay the sheet flat in good light and shoot straight on, so the moves fill most of the picture. Clear writing in separate boxes reads best.</p>
+   <div class="actions"><label class="btn pri" style="display:inline-flex;align-items:center;justify-content:center">Take or choose a photo or PDF<input type="file" accept="image/*,application/pdf,.pdf" id="scanFile" hidden></label></div>
    <p class="mut small">The photo stays on your device. The first scan downloads the 41 MB handwriting model once (open-source model by Gerhard Trippen, MIT licence).</p><p class="err" id="scanErr"></p>`);
-  $('scanFile').onchange = e => { const f = e.target.files[0]; if (f) loadScanImage(f); };
+  $('scanFile').onchange = e => { const f = e.target.files[0]; if (!f) return; if (f.type === 'application/pdf' || /\.pdf$/i.test(f.name)) loadScanPdf(f); else loadScanImage(f); };
+}
+function useSheet(src, sw, sh) { // src: image or canvas -> working copy + grayscale
+  const k = Math.min(1, 2200 / Math.max(sw, sh)), W = Math.round(sw * k), H = Math.round(sh * k);
+  const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d');
+  g.fillStyle = '#fff'; g.fillRect(0, 0, W, H); g.drawImage(src, 0, 0, W, H);
+  const d = g.getImageData(0, 0, W, H).data, gray = new Uint8ClampedArray(W * H);
+  for (let i = 0; i < W * H; i++) gray[i] = (d[i * 4] * 0.299 + d[i * 4 + 1] * 0.587 + d[i * 4 + 2] * 0.114);
+  Object.assign(scan, { work: c, W, H, gray, locks: {}, minLen: 0, cur: 0 });
+  scan.rows = store.get('ci:scan:rows') || 30; scan.nBlocks = store.get('ci:scan:blocks') || 2; scan.split = store.get('ci:scan:split') || 0.5;
+  scan.blocks = store.get('ci:scan:quads') || defaultBlocks(scan.nBlocks);
+  stepGrid();
 }
 function loadScanImage(file) {
   const img = new Image(), url = URL.createObjectURL(file);
-  img.onload = () => {
-    const k = Math.min(1, 2200 / Math.max(img.naturalWidth, img.naturalHeight));
-    const W = Math.round(img.naturalWidth * k), H = Math.round(img.naturalHeight * k);
-    const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d'); g.drawImage(img, 0, 0, W, H);
-    const d = g.getImageData(0, 0, W, H).data, gray = new Uint8ClampedArray(W * H);
-    for (let i = 0; i < W * H; i++) gray[i] = (d[i * 4] * 0.299 + d[i * 4 + 1] * 0.587 + d[i * 4 + 2] * 0.114);
-    URL.revokeObjectURL(url);
-    Object.assign(scan, { work: c, W, H, gray, locks: {}, minLen: 0, cur: 0 });
-    scan.rows = store.get('ci:scan:rows') || 30; scan.nBlocks = store.get('ci:scan:blocks') || 2; scan.split = store.get('ci:scan:split') || 0.5;
-    scan.blocks = store.get('ci:scan:quads') || defaultBlocks(scan.nBlocks);
-    stepGrid();
-  };
+  img.onload = () => { URL.revokeObjectURL(url); useSheet(img, img.naturalWidth, img.naturalHeight); };
   img.onerror = () => { $('scanErr').textContent = 'That photo couldn\'t be opened. Try a JPEG or PNG.'; };
   img.src = url;
+}
+const PDFJS = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/';
+async function loadScanPdf(file) {
+  const msg = t => { if ($('scanErr')) { $('scanErr').style.color = 'var(--mut)'; $('scanErr').textContent = t; } };
+  try {
+    msg('Opening the PDF…');
+    const lib = await import(PDFJS + 'pdf.min.mjs'); lib.GlobalWorkerOptions.workerSrc = PDFJS + 'pdf.worker.min.mjs';
+    const doc = await lib.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
+    const render = async (n, longSide) => {
+      const page = await doc.getPage(n), v1 = page.getViewport({ scale: 1 }), scale = longSide / Math.max(v1.width, v1.height), vp = page.getViewport({ scale });
+      const c = document.createElement('canvas'); c.width = Math.round(vp.width); c.height = Math.round(vp.height);
+      const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+      await page.render({ canvasContext: g, viewport: vp }).promise; return c;
+    };
+    const open = async n => { msg(`Preparing page ${n}…`); const c = await render(n, 2200); useSheet(c, c.width, c.height); };
+    if (doc.numPages === 1) return open(1);
+    const shown = Math.min(doc.numPages, 24);
+    modal(`<button class="x" data-close aria-label="Close">×</button><h2>Scan a scoresheet</h2><p class="steps">Step 1 of 3 · Choose the page</p>
+     <p style="margin-top:0">This PDF has ${doc.numPages} pages. Tap the scoresheet you want to read${doc.numPages > shown ? ` (showing the first ${shown})` : ''}.</p>
+     <div id="pdfPages" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:10px"></div><p class="err" id="scanErr"></p>`);
+    for (let n = 1; n <= shown; n++) {
+      const c = await render(n, 260); if (!$('pdfPages')) return;
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'mini'; b.style.cssText = 'padding:6px;height:auto;display:grid;gap:4px;justify-items:center';
+      b.append(Object.assign(document.createElement('img'), { src: c.toDataURL('image/png'), alt: 'Page ' + n, style: 'width:100%;border-radius:4px;border:1px solid var(--line)' }), 'Page ' + n);
+      b.onclick = () => open(n); $('pdfPages').append(b);
+    }
+  } catch (e) { if ($('scanErr')) { $('scanErr').style.color = ''; $('scanErr').textContent = 'That PDF couldn\'t be opened: ' + e.message; } }
 }
 function defaultBlocks(n) { // stored as fractions of the image size
   const out = [], w = 0.84 / n;
@@ -1400,7 +1427,7 @@ function stepGrid() {
    </div>
    <div class="scanwrap"><canvas id="gCan"></canvas></div>
    <p class="err" id="gErr"></p>
-   <div class="actions"><button class="btn pri" id="gRead" type="button">Read the moves</button><button class="btn" id="gBack" type="button">New photo</button></div>`);
+   <div class="actions"><button class="btn pri" id="gRead" type="button">Read the moves</button><button class="btn" id="gBack" type="button">New photo or PDF</button></div>`);
   const can = $('gCan'); can.width = scan.W; can.height = scan.H;
   const redraw = () => drawGrid(can);
   $('gBlocks').onchange = () => { scan.nBlocks = +$('gBlocks').value; scan.blocks = defaultBlocks(scan.nBlocks); redraw(); };
